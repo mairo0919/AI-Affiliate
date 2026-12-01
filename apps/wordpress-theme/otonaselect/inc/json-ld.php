@@ -257,12 +257,17 @@ add_action('wp_head', static function (): void {
 			if ($cid !== '') {
 				$code = otonaselect_package_code($cid);
 				$work_title = otonaselect_post_work_title($post_id);
+				$facts = otonaselect_work_facts($post_id);
 				$work = array_filter([
 					'@type' => 'Movie',
 					'name' => $work_title !== '' ? $work_title : otonaselect_seo_title_for_post($post_id),
 					'identifier' => array_values(array_unique(array_filter([$code, $cid]))),
 					'actor' => array_values(array_filter($about, static fn ($n) => $n['@type'] === 'Person')),
 					'image' => otonaselect_post_card_image($post_id),
+					'datePublished' => $facts['released'] ?? null,
+					'duration' => isset($facts['minutes']) ? 'PT' . $facts['minutes'] . 'M' : null,
+					'productionCompany' => isset($facts['maker']) ? ['@type' => 'Organization', 'name' => $facts['maker']] : null,
+					'director' => isset($facts['director']) ? ['@type' => 'Person', 'name' => $facts['director']] : null,
 				], static fn ($v) => $v !== null && $v !== '' && $v !== []);
 				$about[] = $work;
 			}

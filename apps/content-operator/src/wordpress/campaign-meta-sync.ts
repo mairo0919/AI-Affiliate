@@ -5,6 +5,9 @@
  * stored as post meta otonaselect_campaign; the theme shows the sales running now. A few posts per
  * scheduler tick, so one pass over the site spreads across a few minutes once a JST day.
  * Any failure skips that post until the next day; nothing else depends on this.
+ *
+ * 2026-12-01: the same item also gives the release date, runtime, maker, label and director, stored as
+ * otonaselect_work_facts so the page and its structured data can state them (search / AI answers).
  */
 import { requireDmmCredentials, type AppConfig } from "@ai-affiliate/config";
 import type { Logger } from "@ai-affiliate/shared";
@@ -13,11 +16,12 @@ import { jstDayStart } from "../daily-ops/demand-collector.js";
 import { WP_SEO_META_KEYS } from "./wordpress-seo-attach.js";
 
 export const WP_CAMPAIGN_META_KEY = "otonaselect_campaign";
+export const WP_WORK_FACTS_META_KEY = "otonaselect_work_facts";
 const POSTS_PER_TICK = 25;
 
 export type StoredCampaign = { title: string; begin: string | null; end: string };
 
-type QueuedPost = { id: number; cid: string | null; current: string; hasCidMeta: boolean };
+type QueuedPost = { id: number; cid: string | null; current: string; currentFacts: string; hasCidMeta: boolean };
 
 export type CampaignSyncState = { day: string | null; queue: QueuedPost[] };
 
@@ -51,6 +55,36 @@ export function campaignMetaValue(campaigns: StoredCampaign[], now: Date): strin
   return live.length > 0 ? JSON.stringify(live) : "";
 }
 
+function firstName(value: unknown): string | null {
+  const row = Array.isArray(value) ? value[0] : value;
+  const name = (row as { name?: unknown } | undefined)?.name;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
+/** Runtime in minutes: DMM gives "197" or, for some floors, "02:00:00". */
+function minutesFrom(volume: unknown): number | null {
+  if (typeof volume !== "string") return null;
+  const hms = volume.trim().match(/^(\d+):(\d{2}):(\d{2})$/);
+  if (hms) return Number(hms[1]) * 60 + Number(hms[2]);
+  return /^\d{1,4}$/.test(volume.trim()) ? Number(volume.trim()) : null;
+}
+
+/** Stored value: JSON of the facts DMM gives, "" when it gives none. */
+export function workFactsMetaValue(
+  item: { date?: unknown; volume?: unknown; iteminfo?: { maker?: unknown; label?: unknown; director?: unknown } } | null | undefined,
+): string {
+  const released = typeof item?.date === "string" ? (item.date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null) : null;
+  const facts = {
+    released,
+    minutes: minutesFrom(item?.volume),
+    maker: firstName(item?.iteminfo?.maker),
+    label: firstName(item?.iteminfo?.label),
+    director: firstName(item?.iteminfo?.director),
+  };
+  const kept = Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null));
+  return Object.keys(kept).length > 0 ? JSON.stringify(kept) : "";
+}
+
 /** Older posts carry the content id only in the work-title link (…%3Fid%3Djuq00821…). */
 export function cidFromPostContent(raw: string): string | null {
   const m = raw.match(/(?:%3Fid%3D|[?&]id=)([a-z0-9_]+)/i);
@@ -76,7 +110,13 @@ async function loadPublishedPosts(base: string, headers: Record<string, string>)
     if (!Array.isArray(rows) || rows.length === 0) break;
     for (const row of rows) {
       const cid = String(row.meta?.[WP_SEO_META_KEYS.productCid] ?? "").trim().toLowerCase().replace(/^[a-z]+:/, "");
-      posts.push({ id: row.id, cid: cid || null, current: String(row.meta?.[WP_CAMPAIGN_META_KEY] ?? ""), hasCidMeta: Boolean(cid) });
+      posts.push({
+        id: row.id,
+        cid: cid || null,
+        current: String(row.meta?.[WP_CAMPAIGN_META_KEY] ?? ""),
+        currentFacts: String(row.meta?.[WP_WORK_FACTS_META_KEY] ?? ""),
+        hasCidMeta: Boolean(cid),
+      });
     }
     if (rows.length < 100) break;
   }
@@ -135,8 +175,9 @@ export async function runCampaignMetaSync(deps: {
       checked += 1;
       if (!item) continue;
       const value = campaignMetaValue(campaignsFromDmmItem(item), now);
-      if (value === post.current && post.hasCidMeta) continue;
-      const meta: Record<string, string> = { [WP_CAMPAIGN_META_KEY]: value };
+      const facts = workFactsMetaValue(item);
+      if (value === post.current && facts === post.currentFacts && post.hasCidMeta) continue;
+      const meta: Record<string, string> = { [WP_CAMPAIGN_META_KEY]: value, [WP_WORK_FACTS_META_KEY]: facts };
       if (!post.hasCidMeta) meta[WP_SEO_META_KEYS.productCid] = cid;
       const res = await fetch(`${wp.base}/wp-json/wp/v2/posts/${post.id}`, {
         method: "POST",

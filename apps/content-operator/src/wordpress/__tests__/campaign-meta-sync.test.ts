@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignMetaValue, campaignsFromDmmItem, cidFromPostContent } from "../campaign-meta-sync.js";
+import { campaignMetaValue, campaignsFromDmmItem, cidFromPostContent, workFactsMetaValue } from "../campaign-meta-sync.js";
 
 describe("campaign meta sync", () => {
   it("reads the DMM campaign list with JST dates", () => {
@@ -24,5 +24,19 @@ describe("campaign meta sync", () => {
       cidFromPostContent('<a href="https://al.fanza.co.jp/?lurl=https%3A%2F%2Fvideo.dmm.co.jp%2Fav%2Fcontent%2F%3Fid%3Djuq00821&amp;af_id=x">'),
     ).toBe("juq00821");
     expect(cidFromPostContent("no link")).toBeNull();
+  });
+
+  it("stores the release date, runtime, maker, label and director DMM gives", () => {
+    expect(
+      JSON.parse(
+        workFactsMetaValue({
+          date: "2025-03-07 00:00:59",
+          volume: "197",
+          iteminfo: { maker: [{ name: "エスワン ナンバーワンスタイル" }], label: [{ name: "S1 NO.1 STYLE" }], director: [{ name: "キョウセイ" }] },
+        }),
+      ),
+    ).toEqual({ released: "2025-03-07", minutes: 197, maker: "エスワン ナンバーワンスタイル", label: "S1 NO.1 STYLE", director: "キョウセイ" });
+    expect(JSON.parse(workFactsMetaValue({ volume: "02:00:00" }))).toEqual({ minutes: 120 });
+    expect(workFactsMetaValue({})).toBe("");
   });
 });

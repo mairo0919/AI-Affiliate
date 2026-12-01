@@ -63,6 +63,32 @@ function otonaselect_active_campaigns(int $post_id): array {
 	return $out;
 }
 
+/**
+ * Release date, runtime, maker, label and director as the DMM API gives them.
+ *
+ * @return array{released?:string,minutes?:int,maker?:string,label?:string,director?:string}
+ */
+function otonaselect_work_facts(int $post_id): array {
+	$raw = (string) get_post_meta($post_id, OTONASELECT_META_WORK_FACTS, true);
+	$facts = $raw !== '' ? json_decode($raw, true) : null;
+	if (!is_array($facts)) {
+		return [];
+	}
+	$out = [];
+	if (is_string($facts['released'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $facts['released'])) {
+		$out['released'] = $facts['released'];
+	}
+	if (is_int($facts['minutes'] ?? null) && $facts['minutes'] > 0) {
+		$out['minutes'] = $facts['minutes'];
+	}
+	foreach (['maker', 'label', 'director'] as $key) {
+		if (is_string($facts[$key] ?? null) && trim($facts[$key]) !== '') {
+			$out[$key] = trim($facts[$key]);
+		}
+	}
+	return $out;
+}
+
 function otonaselect_render_work_info(int $post_id, string $work_href): string {
 	$html = '';
 	$cid = otonaselect_post_cid($post_id);
@@ -70,6 +96,26 @@ function otonaselect_render_work_info(int $post_id, string $work_href): string {
 		$code = otonaselect_package_code($cid);
 		$label = $code !== '' && strtolower(str_replace('-', '', $code)) !== $cid ? $cid . '（' . $code . '）' : $cid;
 		$html .= '<p class="otonaselect-work-code">品番：' . esc_html($label) . '</p>';
+	}
+	$facts = otonaselect_work_facts($post_id);
+	$parts = [];
+	if (isset($facts['released'])) {
+		$parts[] = '発売日：' . esc_html(wp_date('Y年n月j日', (int) strtotime($facts['released'] . 'T12:00:00+09:00')));
+	}
+	if (isset($facts['minutes'])) {
+		$parts[] = '収録時間：' . esc_html((string) $facts['minutes']) . '分';
+	}
+	if (isset($facts['maker'])) {
+		$parts[] = 'メーカー：' . esc_html($facts['maker']);
+	}
+	if (isset($facts['label']) && $facts['label'] !== ($facts['maker'] ?? '')) {
+		$parts[] = 'レーベル：' . esc_html($facts['label']);
+	}
+	if (isset($facts['director'])) {
+		$parts[] = '監督：' . esc_html($facts['director']);
+	}
+	if ($parts !== []) {
+		$html .= '<p class="otonaselect-work-code otonaselect-work-facts">' . implode(' ／ ', $parts) . '</p>';
 	}
 	foreach (otonaselect_active_campaigns($post_id) as $c) {
 		$end = strtotime($c['end']);

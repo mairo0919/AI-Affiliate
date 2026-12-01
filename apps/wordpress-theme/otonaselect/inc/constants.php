@@ -28,6 +28,8 @@ const OTONASELECT_META_CARD_IMAGE = 'otonaselect_card_image';
 const OTONASELECT_META_SERIES_NAME = 'otonaselect_series_name';
 /** JSON list [{title, begin, end}] of DMM campaigns for the work, refreshed daily by the Factory. */
 const OTONASELECT_META_CAMPAIGN = 'otonaselect_campaign';
+// JSON {released, minutes, maker, label, director} from the DMM API, refreshed daily by the Factory.
+const OTONASELECT_META_WORK_FACTS = 'otonaselect_work_facts';
 
 const OTONASELECT_TAX_PERFORMER = 'performer';
 const OTONASELECT_TAX_SERIES = 'series';

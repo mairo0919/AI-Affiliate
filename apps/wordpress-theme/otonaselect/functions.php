@@ -72,6 +72,7 @@ add_action('init', static function (): void {
 		OTONASELECT_META_CARD_IMAGE,
 		OTONASELECT_META_SERIES_NAME,
 		OTONASELECT_META_CAMPAIGN,
+		OTONASELECT_META_WORK_FACTS,
 	];
 	foreach ($meta_keys as $key) {
 		register_post_meta('post', $key, [
