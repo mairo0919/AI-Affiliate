@@ -23,6 +23,7 @@ require_once $otonaselect_inc . '/breadcrumbs.php';
 require_once $otonaselect_inc . '/related.php';
 require_once $otonaselect_inc . '/presentation.php';
 require_once $otonaselect_inc . '/work-info.php';
+require_once $otonaselect_inc . '/llms-txt.php';
 require_once $otonaselect_inc . '/reading.php';
 require_once $otonaselect_inc . '/taxonomy-hubs.php';
 require_once $otonaselect_inc . '/home-query.php';

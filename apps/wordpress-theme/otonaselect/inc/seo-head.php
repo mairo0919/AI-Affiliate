@@ -151,6 +151,11 @@ function otonaselect_truncate_meta(string $text, int $max = 120): string {
 		return $text;
 	}
 	$cut = mb_substr($text, 0, $max - 1, 'UTF-8');
+	// Japanese has no spaces: end on the last full sentence when one fits.
+	$end = max((int) mb_strrpos($cut, '。', 0, 'UTF-8'), (int) mb_strrpos($cut, '！', 0, 'UTF-8'), (int) mb_strrpos($cut, '？', 0, 'UTF-8'));
+	if ($end > 40) {
+		return mb_substr($cut, 0, $end + 1, 'UTF-8');
+	}
 	$sp = mb_strrpos($cut, ' ', 0, 'UTF-8');
 	if (is_int($sp) && $sp > 40) {
 		$cut = mb_substr($cut, 0, $sp, 'UTF-8');
@@ -275,7 +280,7 @@ function otonaselect_safe_og_image_url(): ?string {
 			return otonaselect_replace_legacy_host($custom);
 		}
 	}
-	$default = get_theme_file_uri('assets/og-default.svg');
+	$default = get_theme_file_uri('assets/og-default.png');
 	return is_string($default) && $default !== '' ? otonaselect_replace_legacy_host($default) : null;
 }
 

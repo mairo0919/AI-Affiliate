@@ -91,7 +91,9 @@ add_filter(
 		if (is_object($block) && isset($block->attributes['className']) && is_string($block->attributes['className'])) {
 			$class_name = $block->attributes['className'];
 		}
-		if (!str_contains($class_name, 'otonaselect-related')) {
+		// The filter is given the inner post-template block; its context carries the parent query's id.
+		$query_id = is_object($block) && isset($block->context['queryId']) ? (int) $block->context['queryId'] : 0;
+		if (!str_contains($class_name, 'otonaselect-related') && !in_array($query_id, [30, 31], true)) {
 			return $query;
 		}
 

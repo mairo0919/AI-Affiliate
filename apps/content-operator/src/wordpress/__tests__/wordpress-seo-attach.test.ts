@@ -55,4 +55,9 @@ describe("wordpress-seo-attach", () => {
     const long = "あ".repeat(200);
     expect(truncateMetaDescription(long, 50).endsWith("…")).toBe(true);
   });
+
+  it("ends a long Japanese description on its last full sentence", () => {
+    const text = `${"い".repeat(60)}。${"う".repeat(40)}。${"え".repeat(80)}`;
+    expect(truncateMetaDescription(text, 120)).toBe(`${"い".repeat(60)}。${"う".repeat(40)}。`);
+  });
 });

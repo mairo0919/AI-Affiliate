@@ -255,7 +255,7 @@ function otonaselect_age_gate_render_and_exit(string $mode): void {
 	nocache_headers();
 	header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
 	header('Pragma: no-cache');
-	status_header(200);
+	status_header(is_404() ? 404 : 200);
 
 	if ($mode === 'gate') {
 		otonaselect_age_gate_record('age_gate_view');

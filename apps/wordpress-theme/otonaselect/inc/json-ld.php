@@ -12,6 +12,20 @@ if (!defined('ABSPATH')) {
 	exit;
 }
 
+function otonaselect_post_card_image(int $post_id): ?string {
+	$url = trim((string) get_post_meta($post_id, OTONASELECT_META_CARD_IMAGE, true));
+	return preg_match('#^https://#', $url) ? $url : null;
+}
+
+/** Official work title from the 作品名 line the Factory writes into the body. */
+function otonaselect_post_work_title(int $post_id): string {
+	$content = (string) get_post_field('post_content', $post_id);
+	if (preg_match('#class="blog-work-title">[^<]*<a [^>]*>([^<]+)</a>#u', $content, $m)) {
+		return trim(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'));
+	}
+	return '';
+}
+
 function otonaselect_print_json_ld(array $graph): void {
 	$payload = [
 		'@context' => 'https://schema.org',
@@ -196,7 +210,10 @@ add_action('wp_head', static function (): void {
 				'headline' => otonaselect_seo_title_for_post($post_id),
 				'description' => otonaselect_seo_description_for_post($post_id),
 				'datePublished' => get_the_date('c', $post) ?: null,
-				'dateModified' => get_the_modified_date('c', $post) ?: null,
+				// Scheduled posts are edited before their publish time; modified never precedes published.
+				'dateModified' => max((string) get_the_date('c', $post), (string) get_the_modified_date('c', $post)) ?: null,
+				'author' => ['@id' => $origin . '/#organization'],
+				'image' => otonaselect_post_card_image($post_id),
 				'mainEntityOfPage' => [
 					'@type' => 'WebPage',
 					'@id' => otonaselect_canonical_url(),
@@ -235,13 +252,19 @@ add_action('wp_head', static function (): void {
 					}
 				}
 			}
-			$cid = get_post_meta($post_id, OTONASELECT_META_PRODUCT_CID, true);
-			if (is_string($cid) && preg_match('/^[a-z][a-z0-9]{2,31}$/', strtolower($cid))) {
-				$about[] = [
-					'@type' => 'CreativeWork',
-					'name' => otonaselect_seo_title_for_post($post_id),
-					'identifier' => strtolower($cid),
-				];
+			// The work itself: official title, package code and performers, all already on the page.
+			$cid = otonaselect_post_cid($post_id);
+			if ($cid !== '') {
+				$code = otonaselect_package_code($cid);
+				$work_title = otonaselect_post_work_title($post_id);
+				$work = array_filter([
+					'@type' => 'Movie',
+					'name' => $work_title !== '' ? $work_title : otonaselect_seo_title_for_post($post_id),
+					'identifier' => array_values(array_unique(array_filter([$code, $cid]))),
+					'actor' => array_values(array_filter($about, static fn ($n) => $n['@type'] === 'Person')),
+					'image' => otonaselect_post_card_image($post_id),
+				], static fn ($v) => $v !== null && $v !== '' && $v !== []);
+				$about[] = $work;
 			}
 			if ($about !== []) {
 				$article['about'] = $about;

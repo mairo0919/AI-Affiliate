@@ -110,6 +110,9 @@ export function truncateMetaDescription(text: string, maxLen = 120): string {
   const t = text.replace(/\s+/g, " ").trim();
   if (t.length <= maxLen) return t;
   const cut = t.slice(0, maxLen - 1);
+  // Japanese has no spaces: end on the last full sentence when one fits (2026-12-01).
+  const end = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("！"), cut.lastIndexOf("？"));
+  if (end > 40) return cut.slice(0, end + 1);
   const sp = cut.lastIndexOf(" ");
   return `${(sp > 40 ? cut.slice(0, sp) : cut).trim()}…`;
 }
