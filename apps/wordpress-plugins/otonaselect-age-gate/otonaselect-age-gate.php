@@ -2,7 +2,7 @@
 /**
  * Plugin Name: OtonaSelect Age Gate
  * Description: Site-wide 18+ age confirmation (SSOT). Self-contained single file. Does not load theme age-gate.php.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Otona Select
@@ -353,7 +353,8 @@ function otonaselect_age_gate_render_and_exit($mode) {
 	header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
 	header('Pragma: no-cache');
 	if (function_exists('status_header')) {
-		status_header(200);
+		// Keep the real status so missing URLs are not soft 404s (2026-12-01).
+		status_header(function_exists('is_404') && is_404() ? 404 : 200);
 	} else {
 		header('HTTP/1.1 200 OK');
 	}
