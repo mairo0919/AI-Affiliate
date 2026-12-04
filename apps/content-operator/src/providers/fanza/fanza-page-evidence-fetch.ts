@@ -448,6 +448,11 @@ async function fetchRenderedHtmlLowCost(input: {
       )
       .catch(() => undefined);
 
+    for (let i = 0; i < 5 && buyerReviews.length === 0; i++) {
+      await page.mouse.wheel(0, 2500).catch(() => undefined);
+      await page.waitForTimeout(700);
+    }
+
     const html = await readStablePageHtml(page);
     const renderedUrl = page.url();
     const renderedTitle = await page.title().catch(() => "");
@@ -466,12 +471,6 @@ async function fetchRenderedHtmlLowCost(input: {
         };
       })()`)
       .catch(() => ({ hasProductJsonLd: false, hasGallery: false, bodyTextLength: 0 }));
-    // Read the product page before scrolling for reviews: since the review scroll went live
-    // (2026-11-25 17:04 UTC) every production capture ended on the DMM login page.
-    for (let i = 0; i < 5 && buyerReviews.length === 0; i++) {
-      await page.mouse.wheel(0, 2500).catch(() => undefined);
-      await page.waitForTimeout(700);
-    }
     const flags = probe as {
       hasProductJsonLd?: boolean;
       hasGallery?: boolean;
