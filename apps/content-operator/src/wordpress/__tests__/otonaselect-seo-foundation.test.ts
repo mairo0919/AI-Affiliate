@@ -11,8 +11,8 @@ function read(rel: string): string {
 }
 
 describe("otonaselect SEO foundation contracts", () => {
-  it("ships theme 1.6.19 with rewrite flush version gate", () => {
-    expect(read("style.css")).toMatch(/Version:\s*1\.6\.19/);
+  it("ships theme 1.6.20 with rewrite flush version gate", () => {
+    expect(read("style.css")).toMatch(/Version:\s*1\.6\.20/);
     const tax = read("inc/taxonomies.php");
     expect(tax).toContain("otonaselect-tax-rewrite-1.6.7");
     expect(tax).toContain("flush_rewrite_rules");
@@ -125,5 +125,13 @@ describe("otonaselect SEO foundation contracts", () => {
   it("keeps related priority performer → series → category → tag", () => {
     const related = read("inc/related.php");
     expect(related).toMatch(/performer[\s\S]*series[\s\S]*category[\s\S]*tag/i);
+  });
+
+  it("counts each view once and ranks popular posts by the last 30 days", () => {
+    expect(read("assets/front-enhance.js")).not.toContain("page_view");
+    expect(read("assets/analytics.js")).toContain('type: "page_view"');
+    const analytics = read("inc/analytics.php");
+    expect(analytics).toContain("OTONASELECT_POPULAR_WINDOW_DAYS = 30");
+    expect(analytics).toContain("$store['postDays'][$day][$post_key]");
   });
 });

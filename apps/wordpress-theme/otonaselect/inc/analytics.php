@@ -15,6 +15,8 @@ if (!defined('ABSPATH')) {
 const OTONASELECT_OPTION_GA4_ID = 'otonaselect_ga4_measurement_id';
 const OTONASELECT_OPTION_ANALYTICS = 'otonaselect_analytics_store_v1';
 const OTONASELECT_META_POST_PV = 'otonaselect_pv_total';
+// 2026-12-04 user decision: rank 人気記事 by views in the last 30 days, not all-time totals.
+const OTONASELECT_POPULAR_WINDOW_DAYS = 30;
 
 /**
  * @return array{
@@ -31,6 +33,7 @@ function otonaselect_analytics_store_default(): array {
 	return [
 		'days' => [],
 		'posts' => [],
+		'postDays' => [],
 		'categories' => [],
 		'tags' => [],
 		'referrers' => [],
@@ -64,6 +67,11 @@ function otonaselect_analytics_save_store(array $store): void {
 	if (isset($store['days']) && is_array($store['days']) && count($store['days']) > 100) {
 		krsort($store['days']);
 		$store['days'] = array_slice($store['days'], 0, 90, true);
+	}
+	// Per-post daily views only need the popular-posts window.
+	if (isset($store['postDays']) && is_array($store['postDays']) && count($store['postDays']) > OTONASELECT_POPULAR_WINDOW_DAYS) {
+		krsort($store['postDays']);
+		$store['postDays'] = array_slice($store['postDays'], 0, OTONASELECT_POPULAR_WINDOW_DAYS, true);
 	}
 	update_option(OTONASELECT_OPTION_ANALYTICS, $store, false);
 }
@@ -119,6 +127,7 @@ function otonaselect_analytics_record_event(array $payload): array {
 				$store['posts'][$post_key] = ['pv' => 0, 'cta' => 0];
 			}
 			$store['posts'][$post_key]['pv'] = (int) $store['posts'][$post_key]['pv'] + 1;
+			$store['postDays'][$day][$post_key] = (int) ($store['postDays'][$day][$post_key] ?? 0) + 1;
 			$title = get_the_title($post_id);
 			if (is_string($title) && $title !== '') {
 				$store['posts'][$post_key]['title'] = mb_substr($title, 0, 120);
@@ -195,10 +204,18 @@ function otonaselect_analytics_record_event(array $payload): array {
 function otonaselect_popular_posts(int $limit = 6, int $min_pv = 3): array {
 	$store = otonaselect_analytics_get_store();
 	$posts = isset($store['posts']) && is_array($store['posts']) ? $store['posts'] : [];
+	$post_days = isset($store['postDays']) && is_array($store['postDays']) ? $store['postDays'] : [];
+	$window = [];
+	for ($i = 0; $i < OTONASELECT_POPULAR_WINDOW_DAYS; $i++) {
+		$day = $post_days[otonaselect_analytics_day_key(time() - ($i * DAY_IN_SECONDS))] ?? null;
+		foreach (is_array($day) ? $day : [] as $id => $count) {
+			$window[(string) $id] = ($window[(string) $id] ?? 0) + (int) $count;
+		}
+	}
 	$rows = [];
-	foreach ($posts as $id => $row) {
+	foreach ($window as $id => $pv) {
 		$post_id = (int) $id;
-		$pv = is_array($row) ? (int) ($row['pv'] ?? 0) : 0;
+		$row = $posts[$id] ?? null;
 		if ($post_id <= 0 || $pv < $min_pv) {
 			continue;
 		}

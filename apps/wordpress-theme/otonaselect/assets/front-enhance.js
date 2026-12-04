@@ -1,5 +1,5 @@
 /**
- * Front helpers: taxonomy cleanup, analytics, and enlarging sample thumbnails.
+ * Front helpers: taxonomy cleanup and enlarging sample thumbnails (analytics beacons live in analytics.js only).
  * Card images are resolved server-side in presentation.php (no REST N+1).
  */
 (function () {
@@ -80,75 +80,6 @@
     });
   }
 
-  function postEvent(payload) {
-    var endpoint = "/wp-json/otonaselect/v1/events";
-    try {
-      var body = JSON.stringify(payload);
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon(endpoint, new Blob([body], { type: "application/json" }));
-      } else {
-        fetch(endpoint, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: body,
-          keepalive: true,
-        }).catch(function () {});
-      }
-    } catch (e) {}
-  }
-
-  function wireAnalytics() {
-    var postId = 0;
-    var bodyPost = document.body.className.match(/postid-(\d+)/);
-    if (bodyPost) postId = parseInt(bodyPost[1], 10) || 0;
-    var uniqKey = "otonaselect_uv_" + new Date().toDateString();
-    var isUnique = false;
-    try {
-      if (!localStorage.getItem(uniqKey)) {
-        localStorage.setItem(uniqKey, "1");
-        isUnique = true;
-      }
-    } catch (e) {}
-    var refHost = "";
-    try {
-      refHost = document.referrer ? new URL(document.referrer).hostname : "";
-    } catch (e) {}
-    postEvent({
-      type: "page_view",
-      postId: postId,
-      isUnique: isUnique,
-      referrerHost: refHost,
-      path: location.pathname,
-    });
-
-    document.addEventListener(
-      "click",
-      function (ev) {
-        var t = ev.target;
-        if (!t || !t.closest) return;
-        var a = t.closest("a");
-        if (!a) return;
-        var href = a.getAttribute("href") || "";
-        var inCta = !!a.closest(".blog-cta, [data-otonaselect-cta]");
-        var hostHit = false;
-        try {
-          hostHit = /(dmm\.co\.jp|dmm\.com|al\.fanza)/i.test(new URL(href, location.href).hostname);
-        } catch (e) {}
-        if (!inCta && !hostHit) return;
-        if (!inCta && !/詳細を確認/.test(a.textContent || "")) return;
-        postEvent({
-          type: "cta_click",
-          postId: postId,
-          productId: "",
-          provider: "fanza",
-          cta: "detail_confirm",
-          hrefHost: hostHit ? new URL(href, location.href).hostname : "",
-        });
-      },
-      true
-    );
-  }
-
   function hideFalseEmptyState() {
     var query = document.querySelector(".otonaselect-home-query");
     if (!query) return;
@@ -191,7 +122,6 @@
   ready(function () {
     cleanupTaxonomy();
     hideFalseEmptyState();
-    wireAnalytics();
     wireSampleLightbox();
   });
 })();
