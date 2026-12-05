@@ -76,6 +76,8 @@ export type PageEvidenceFetchResult = {
   movieBinaryRequests: 0;
   bodyTextLength?: number;
   captureDetail?: string;
+  /** Where the plain-HTTP hop ended and how the age gate went, before any browser (host+path only). */
+  htmlStage?: string;
 };
 
 export type FetchFanzaPageEvidenceOptions = {
@@ -187,8 +189,11 @@ export async function fetchFanzaPageEvidence(
   }
 
   let sessionCookies: AgeGateSessionCookie[] = [];
+  const firstFinalUrl = finalUrl;
+  let ageGate = "none";
 
   if (isAgeCheckUrl(finalUrl) || /年齢認証|age_check/i.test(html.slice(0, 2000))) {
+    ageGate = "unresolved";
     try {
       const resolved = await resolveDmmAgeGate({
         ageCheckUrl: finalUrl,
@@ -197,16 +202,20 @@ export async function fetchFanzaPageEvidence(
         maxBytes: options.config.researchFetchMaxBytes ?? 512_000,
         fetchImpl: options.fetchImpl,
       });
+      if (!resolved.ok) ageGate = resolved.reason;
       if (resolved.ok) {
+        ageGate = "resolved";
         externalRequestCount += resolved.redirectCount || 1;
         html = resolved.fetched.text;
         finalUrl = resolved.fetched.finalUrl || finalUrl;
         sessionCookies = resolved.sessionCookies;
       }
     } catch {
+      ageGate = "error";
       /* keep current html */
     }
   }
+  const htmlStage = `${summarizeProductUrl(firstFinalUrl)}>${ageGate}>${summarizeProductUrl(finalUrl)}`;
 
   let evidence = extractFanzaPageEvidenceFromHtml({
     html,
@@ -260,6 +269,7 @@ export async function fetchFanzaPageEvidence(
         captureClass,
         captureDetail: browserHtml.captureDetail,
         bodyTextLength: browserHtml.bodyTextLength,
+        htmlStage,
         externalRequestCount,
         movieBinaryRequests: 0,
       };
@@ -274,6 +284,7 @@ export async function fetchFanzaPageEvidence(
       browserFallbackUsed: true,
       captureClass: browserHtml.captureClass ?? "BROWSER_LAUNCH_FAILED",
       captureDetail: browserHtml.captureDetail,
+      htmlStage,
       externalRequestCount,
       movieBinaryRequests: 0,
     };
