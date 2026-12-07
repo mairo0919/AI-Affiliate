@@ -21,6 +21,7 @@ import {
   composeXThreadPublication,
   resolveXPublicationStrategy,
   type XPublicationIntent,
+  type XPublicationStrategy,
   type XRelatedNavCandidate,
 } from "./x-thread-publication.js";
 import { selectXMediaFromArticleImages } from "./x-article-media.js";
@@ -106,7 +107,7 @@ export type XSocialAdaptationResult = {
   threadReason: string;
   linkMode: XLinkMode;
   /** CURRENT WP_TRAFFIC_EMBED vs future AFFILIATE_THREAD */
-  publicationStrategy: "WP_TRAFFIC_EMBED" | "AFFILIATE_THREAD" | "FANZA_DIRECT" | "FANZA_NORMAL";
+  publicationStrategy: XPublicationStrategy;
   publicationStrategyReason: string;
   posts: XAdaptedPost[];
   /** Writer parent body only (no URLs) — Publication may recompose replies. */
@@ -138,7 +139,7 @@ export type XSocialAdaptationResult = {
     cid: string;
     linkMode: XLinkMode;
     threadShape: XThreadShape;
-    publicationStrategy: "WP_TRAFFIC_EMBED" | "AFFILIATE_THREAD" | "FANZA_DIRECT" | "FANZA_NORMAL";
+    publicationStrategy: XPublicationStrategy;
     replyOrder: string | null;
     hookCount: number;
     factSources: string[];

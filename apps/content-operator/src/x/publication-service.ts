@@ -25,7 +25,7 @@ import { XPublishError, type GeneratedXPublication } from "./types.js";
 import { STRATEGY_VERSION } from "./types.js";
 import { linkXPublicationByCid } from "../adapters/llm/wp-article-safety.js";
 import { outgoingXPostText, XPrePublishGuard } from "./ops/pre-publish-guard.js";
-import { isNormalOfficialCtaBody, resolveNormalXProductUrl } from "./x-normal-destination.js";
+import { isNormalOfficialCtaBody } from "./x-normal-destination.js";
 import {
   buildProductKey,
   extractProviderProductId,
@@ -77,10 +77,8 @@ export interface XPublicationServiceDeps {
   }>;
   loadCandidateType?: (contentCandidateId: string) => Promise<string | undefined>;
   loadResearchExternalId?: (researchItemId: string) => Promise<string | undefined>;
-  loadOfficialProductIdentity?: (researchItemId: string) => Promise<{
-    contentId: string | null;
-    productUrl: string | null;
-  }>;
+  /** Published WordPress article URL for a cid, or null when the work has none yet. */
+  loadPublishedWordPressArticleUrl?: (cid: string) => Promise<string | null>;
   /**
    * ALLOWED images for a frozen TEXT_ONLY snapshot.
    * Used only when the stored adaptation has no media URL.
@@ -119,7 +117,7 @@ export class XPublicationService {
   private readonly loadItemTags: XPublicationServiceDeps["loadItemTags"];
   private readonly loadCandidateType: XPublicationServiceDeps["loadCandidateType"];
   private readonly loadResearchExternalId: XPublicationServiceDeps["loadResearchExternalId"];
-  private readonly loadOfficialProductIdentity: XPublicationServiceDeps["loadOfficialProductIdentity"];
+  private readonly loadPublishedWordPressArticleUrl: XPublicationServiceDeps["loadPublishedWordPressArticleUrl"];
   private readonly loadAllowedArticleImages: XPublicationServiceDeps["loadAllowedArticleImages"];
   private readonly random: () => number;
   private readonly ops?: XOpsRepository;
@@ -142,7 +140,7 @@ export class XPublicationService {
     this.loadItemTags = deps.loadItemTags;
     this.loadCandidateType = deps.loadCandidateType;
     this.loadResearchExternalId = deps.loadResearchExternalId;
-    this.loadOfficialProductIdentity = deps.loadOfficialProductIdentity;
+    this.loadPublishedWordPressArticleUrl = deps.loadPublishedWordPressArticleUrl;
     this.loadAllowedArticleImages = deps.loadAllowedArticleImages;
     this.ops = deps.ops;
     this.optimization = deps.optimization;
@@ -384,15 +382,15 @@ export class XPublicationService {
         relatedPostUseful: hasRelated,
         preferredReplyOrder: null,
       };
-      const normal = await this.resolveNormalDestination(content.researchItemId, externalId);
-      if (!normal.ok) {
-        throw new XPublicationValidationError(`BLOCKED_INVALID_X_DESTINATION:${normal.reason}`);
+      const wpArticleUrl = externalId ? await this.loadPublishedWordPressArticleUrl?.(externalId) : null;
+      if (!wpArticleUrl) {
+        throw new XPublicationValidationError("NO_PUBLISHED_WP_ARTICLE");
       }
       const composed = composeXThreadPublication({
-        strategy: "FANZA_NORMAL",
+        strategy: "WP_ARTICLE",
         parentBody,
-        wpUrl: null,
-        fanzaUrl: normal.url,
+        wpUrl: wpArticleUrl,
+        fanzaUrl: null,
         canonicalCid: externalId,
         disclosure: null,
         intent: {
@@ -437,7 +435,7 @@ export class XPublicationService {
       strategyType = posts.length > 1 ? "THREAD" : "SINGLE_POST";
       built = {
         strategyType,
-        strategyVersion: `${STRATEGY_VERSION}|FANZA_NORMAL`,
+        strategyVersion: `${STRATEGY_VERSION}|WP_ARTICLE`,
         experimentGroup: selection.experimentGroup,
         posts,
       };
@@ -1136,21 +1134,6 @@ export class XPublicationService {
       });
     }
     return scheduled;
-  }
-
-  private async resolveNormalDestination(
-    researchItemId: string,
-    externalId: string | undefined,
-  ) {
-    const cid = externalId?.trim() ?? "";
-    const identity = this.loadOfficialProductIdentity
-      ? await this.loadOfficialProductIdentity(researchItemId)
-      : { contentId: cid || null, productUrl: null };
-    return resolveNormalXProductUrl({
-      canonicalCid: cid,
-      officialContentId: identity.contentId,
-      officialProductUrl: identity.productUrl,
-    });
   }
 }
 

@@ -25,6 +25,7 @@ import {
   type XSocialFact,
 } from "./x-social-facts.js";
 import { xPostRouteToLinkMode, type XPostRoute } from "../daily-ops/x-route.js";
+import { assertWordPressArticleXDestination } from "./x-normal-destination.js";
 
 export type CanonicalXSource = {
   cid: string;
@@ -72,6 +73,18 @@ export function resolveCanonicalArticleImages(input: {
       allowRequiresConfirmationForDisplay: false,
     },
   }).filter((img) => img.usageStatus === "ALLOWED");
+}
+
+/**
+ * The published WordPress article X links to (2026-12-07 user decision: X posts only works that
+ * already have one). Scheduled or draft articles are not public yet, so they give null.
+ */
+export function publishedWordPressArticleUrl(
+  source: Pick<CanonicalXSource, "wpStatus" | "publishedBlogUrl"> | null | undefined,
+): string | null {
+  if (source?.wpStatus !== "publish") return null;
+  const checked = assertWordPressArticleXDestination(source.publishedBlogUrl);
+  return checked.ok ? checked.url : null;
 }
 
 function asRecord(v: unknown): Record<string, unknown> {

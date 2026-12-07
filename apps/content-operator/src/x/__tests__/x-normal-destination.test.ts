@@ -113,7 +113,8 @@ describe("normal FANZA/DMM destination", () => {
   });
 
   it("blocks a legacy WordPress or affiliate payload", () => {
-    expect(blockedDestinationDetail("記事はこちら\nhttps://otonaselect.net/?p=1")).toBe("wordpress");
+    expect(blockedDestinationDetail("https://otonaselect.net/")).toBe("wordpress");
+    expect(blockedDestinationDetail("https://example.wordpress.com/?p=1")).toBe("wordpress");
     expect(blockedDestinationDetail("https://al.dmm.co.jp/?af_id=example")).toBe("affiliate");
   });
 

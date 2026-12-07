@@ -23,13 +23,19 @@ import {
   normalizeDisclosureLabel,
   stripLegacyHashPr,
 } from "./ops/pre-publish-guard.js";
-import { assertNormalXDestination, NORMAL_X_CTA_LABEL } from "./x-normal-destination.js";
+import {
+  assertNormalXDestination,
+  assertWordPressArticleXDestination,
+  composeWordPressArticleCtaBody,
+  NORMAL_X_CTA_LABEL,
+} from "./x-normal-destination.js";
 
 export type XPublicationStrategy =
   | "WP_TRAFFIC_EMBED"
   | "AFFILIATE_THREAD"
   | "FANZA_DIRECT"
-  | "FANZA_NORMAL";
+  | "FANZA_NORMAL"
+  | "WP_ARTICLE";
 
 export type XThreadPostRole =
   | "PARENT"
@@ -307,6 +313,29 @@ export function composeXThreadPublication(input: {
         threadRole: "AFFILIATE_REPLY",
         body: `PR\n${input.fanzaUrl.trim()}`,
         linkKind: "fanza",
+        replyToSequence: 1,
+      },
+    ];
+  }
+
+  if (input.strategy === "WP_ARTICLE") {
+    // 2026-12-07 user decision: the reply links to the work's published article; ROOT stays URL-free.
+    const checked = assertWordPressArticleXDestination(input.wpUrl);
+    if (!checked.ok || !parent) return [];
+    return [
+      {
+        sequence: 1,
+        role: "ROOT",
+        threadRole: "PARENT",
+        body: parent,
+        linkKind: "none",
+      },
+      {
+        sequence: 2,
+        role: "CTA",
+        threadRole: "WP_REPLY",
+        body: composeWordPressArticleCtaBody(checked.url),
+        linkKind: "wp",
         replyToSequence: 1,
       },
     ];

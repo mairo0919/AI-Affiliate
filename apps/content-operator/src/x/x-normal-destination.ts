@@ -1,12 +1,17 @@
 /**
- * X destinations are official FANZA/DMM product pages.
- * Affiliate URLs are never rewritten into a "normal" URL by stripping parameters.
+ * X destinations: the CTA reply links to the work's published article on our WordPress site
+ * (user decision 2026-12-07); legacy reservations may still carry the official FANZA/DMM page.
+ * Affiliate URLs never appear on X and are never rewritten into a "normal" URL by stripping parameters.
  */
 
 import { buildFanzaCanonicalProductUrl } from "../adapters/affiliate/fanza-affiliate-provider.js";
 
 export const NORMAL_LINK_MIGRATION_MARKER = "normal-link-migration";
 export const NORMAL_X_CTA_LABEL = "作品ページはこちら";
+export const WP_ARTICLE_X_CTA_LABEL = "詳しいレビューはこちら";
+/** The WP article carries affiliate links, so the reply that points to it is labelled PR. */
+export const WP_ARTICLE_X_CTA_DISCLOSURE = "PR";
+const WP_PUBLIC_HOST = "otonaselect.net";
 
 const CID_RE = /^[a-z0-9_-]{4,64}$/;
 
@@ -125,6 +130,52 @@ export function assertNormalXDestination(
   return { ok: true, url: raw };
 }
 
+/**
+ * The only WordPress URL X may carry: a published article on the public host, https, no affiliate
+ * parameters. The legacy mixh host is moved to the public host.
+ */
+export function assertWordPressArticleXDestination(
+  rawUrl: string | null | undefined,
+): { ok: true; url: string } | { ok: false; code: "BLOCKED_INVALID_X_DESTINATION"; detail: string } {
+  const raw = rawUrl?.trim() ?? "";
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { ok: false, code: "BLOCKED_INVALID_X_DESTINATION", detail: "unparseable" };
+  }
+  if (classifyXDestination(raw) !== "WORDPRESS" || !WP_HOSTS.includes(url.hostname.toLowerCase())) {
+    return { ok: false, code: "BLOCKED_INVALID_X_DESTINATION", detail: "not_wordpress_article" };
+  }
+  if (affiliateSignal(raw) || url.searchParams.has("lurl")) {
+    return { ok: false, code: "BLOCKED_INVALID_X_DESTINATION", detail: "affiliate_parameter" };
+  }
+  url.protocol = "https:";
+  url.hostname = WP_PUBLIC_HOST;
+  if (url.pathname === "/" && !url.search) {
+    return { ok: false, code: "BLOCKED_INVALID_X_DESTINATION", detail: "not_an_article" };
+  }
+  return { ok: true, url: url.toString() };
+}
+
+export function composeWordPressArticleCtaBody(url: string): string {
+  return `${WP_ARTICLE_X_CTA_DISCLOSURE}\n${WP_ARTICLE_X_CTA_LABEL}\n${url}`;
+}
+
+/** True for the CTA reply that points to our published article (label + one article URL, nothing else). */
+export function isWordPressArticleCtaBody(body: string): boolean {
+  const lines = body
+    .trim()
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length !== 3 || lines[0] !== WP_ARTICLE_X_CTA_DISCLOSURE || lines[1] !== WP_ARTICLE_X_CTA_LABEL) {
+    return false;
+  }
+  const checked = assertWordPressArticleXDestination(lines[2]);
+  return checked.ok && checked.url === lines[2];
+}
+
 export function resolveNormalXProductUrl(input: {
   canonicalCid: string | null | undefined;
   officialContentId: string | null | undefined;
@@ -161,7 +212,7 @@ export function blockedDestinationDetail(text: string): string | null {
     }
     if (REDIRECT_HOSTS.has(host)) return "redirect";
     const kind = classifyXDestination(url);
-    if (kind === "WORDPRESS") return "wordpress";
+    if (kind === "WORDPRESS" && !assertWordPressArticleXDestination(url).ok) return "wordpress";
     if (kind === "FANZA_AFFILIATE" || kind === "DMM_AFFILIATE" || affiliateSignal(url)) {
       return "affiliate";
     }

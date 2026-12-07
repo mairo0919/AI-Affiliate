@@ -3,6 +3,7 @@ import { xBodyBlocksFanzaDirect } from "../../adapters/affiliate/fanza-affiliate
 import {
   blockedDestinationDetail,
   isNormalOfficialCtaBody,
+  isWordPressArticleCtaBody,
 } from "../x-normal-destination.js";
 import type {
   ContentRepository,
@@ -155,8 +156,19 @@ export class XPrePublishGuard {
     const wpHosts = this.deps.config.wordpressBaseUrl
       ? [this.deps.config.wordpressBaseUrl]
       : [];
+    // 2026-12-07 user decision: X posts only works with a published WP article, and the CTA reply
+    // is the one place a WordPress URL may appear. Older reservations without it are not posted.
+    const wpArticleCta = (post: { role: string; body: string }) =>
+      post.role === "CTA" && isWordPressArticleCtaBody(post.body);
+    if (!ctx.publication.posts.some(wpArticleCta)) {
+      issues.push({
+        code: "NO_PUBLISHED_WP_ARTICLE",
+        message: "publication has no reply linking to a published WordPress article",
+        blocking: true,
+      });
+    }
     for (const post of ctx.publication.posts) {
-      if (xBodyBlocksFanzaDirect(post.body, wpHosts)) {
+      if (!wpArticleCta(post) && xBodyBlocksFanzaDirect(post.body, wpHosts)) {
         issues.push({
           code: "LEGACY_WP_CTA",
           message: `seq=${post.sequence} wordpress destination is not allowed on X`,

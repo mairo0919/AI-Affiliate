@@ -465,13 +465,6 @@ export async function runFanzaNormalMigration(argv: string[]): Promise<void> {
           });
           return item?.externalId;
         },
-        loadOfficialProductIdentity: async (id) => {
-          const item = await prisma.researchItem.findUnique({
-            where: { id },
-            select: { rawData: true },
-          });
-          return officialIdentityFromRaw(item?.rawData);
-        },
         loadAllowedArticleImages: async (id) => {
           const item = await prisma.researchItem.findUnique({
             where: { id },

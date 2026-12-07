@@ -22,6 +22,7 @@ import { XPublicationService } from "../publication-service.js";
 import { MockXPublishingProvider } from "../providers/mock-provider.js";
 import { XPrePublishGuard } from "../ops/pre-publish-guard.js";
 import { buildProductKey, extractProviderProductId } from "../ops/product-key.js";
+import { composeWordPressArticleCtaBody } from "../x-normal-destination.js";
 
 const database = createDatabaseClient();
 const logger = createLogger({ name: "x-reservation-lifecycle-test" });
@@ -336,18 +337,38 @@ describe("reservation lifecycle create + expire (A–G)", () => {
     const normal = `https://video.dmm.co.jp/av/content/?id=${encodeURIComponent(externalId ?? "mida00805")}`;
     await database.prisma.generatedContent.update({
       where: { id: contentId },
-      data: { affiliateUrl: normal },
+      data: { affiliateUrl: "https://otonaselect.net/?p=1" },
     });
     const full = await publications.findById(pub.id);
     for (const post of full!.posts) {
       post.body = `作品ページはこちら\n${normal}`;
     }
+    // 2026-12-07: a reservation whose reply is not the published WP article is not posted.
+    const fanzaOnly = await guard.evaluate({
+      publication: full!,
+      productKey,
+      phase: "publish",
+      actorType: "SCHEDULER",
+    });
+    expect(fanzaOnly.issues.some((i) => i.code === "NO_PUBLISHED_WP_ARTICLE")).toBe(true);
+    const [first] = full!.posts;
+    full!.posts = [
+      { ...first!, body: "テスト本文", role: "ROOT" },
+      {
+        ...first!,
+        id: `${first!.id}-cta`,
+        sequence: 2,
+        role: "CTA",
+        body: composeWordPressArticleCtaBody("https://otonaselect.net/?p=1"),
+      },
+    ];
     const pass = await guard.evaluate({
       publication: full!,
       productKey,
       phase: "publish",
       actorType: "SCHEDULER",
     });
+    expect(pass.issues.filter((i) => i.blocking).map((i) => i.code)).toEqual([]);
     expect(pass.ok).toBe(true);
 
     await ops.releaseReservation(pub.id, "EXPIRED");

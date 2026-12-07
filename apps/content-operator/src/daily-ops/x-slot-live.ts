@@ -24,6 +24,7 @@ import {
 import {
   adaptLoadedCanonicalToX,
   loadCanonicalXSource,
+  publishedWordPressArticleUrl,
   type CanonicalXSource,
 } from "../x/canonical-x-source.js";
 import {
@@ -194,16 +195,19 @@ async function adaptCanonicalForXSchedule(input: {
 }
 
 /**
- * X admission uses the official product source.
- * A WordPress ContentVersion is not required, and its absence is not a block.
+ * X admission uses the official product source, and the work must already have a published
+ * WordPress article for the reply to link to (2026-12-07 user decision). A work without one is
+ * only skipped this time; it becomes eligible once its article is published.
  */
 export function xAdmissionBlock(input: {
   hasVerifiedProductSource: boolean;
   contentVersionId: string | null;
   usedContentVersionIds: ReadonlySet<string>;
   officialUrl: { ok: true } | { ok: false; reason: string };
+  wordpressArticleUrl: string | null;
 }): string | null {
   if (!input.hasVerifiedProductSource) return "NO_VERIFIED_X_SOURCE";
+  if (!input.wordpressArticleUrl) return "NO_PUBLISHED_WP_ARTICLE";
   if (input.contentVersionId && input.usedContentVersionIds.has(input.contentVersionId)) {
     return "DUPLICATE_CONTENT_VERSION";
   }
@@ -253,6 +257,7 @@ export async function probeXScheduleCandidates(input: {
         contentVersionId: cvId,
         usedContentVersionIds: input.usedContentVersionIds,
         officialUrl: direct,
+        wordpressArticleUrl: publishedWordPressArticleUrl(canonicalSource),
       });
       if (admission || !canonicalSource || !direct.ok) {
         return {
@@ -311,6 +316,7 @@ export async function probeXScheduleCandidates(input: {
         contentVersionId: cvId,
         usedContentVersionIds: new Set(),
         officialUrl: direct,
+        wordpressArticleUrl: publishedWordPressArticleUrl(canonicalSource),
       });
       if (admission || !canonicalSource || !direct.ok) {
         return {
@@ -488,6 +494,23 @@ export async function executeAssignedXSlots(input: {
         continue;
       }
 
+      const wpArticleUrl = publishedWordPressArticleUrl(canonicalSource);
+      if (!wpArticleUrl) {
+        outcomes.push({
+          hour: assignment.hour,
+          role: assignment.role,
+          status: "EMPTY",
+          canonicalId: selected.canonicalId,
+          contentVersionId: canonicalSource.contentVersionId,
+          reason: "NO_PUBLISHED_WP_ARTICLE",
+          publicationId: null,
+          scheduledAt: assignment.scheduledAt.toISOString(),
+          published: false,
+          held: true,
+        });
+        continue;
+      }
+
       const direct = await resolveSlotNormalUrl(input.prisma, selected.canonicalId);
       if (!direct.ok) {
         outcomes.push({
@@ -574,7 +597,8 @@ export async function executeAssignedXSlots(input: {
         continue;
       }
 
-      const primaryUrl = adapted.fanzaUrl ?? "";
+      // The reply links to the published article; the official FANZA page stays as the secondary URL.
+      const primaryUrl = wpArticleUrl;
       const rootBody = adapted.posts[0]?.body ?? "";
       const created = await contents.createGeneratedContent({
         contentCandidateId: candidateId,
@@ -685,7 +709,7 @@ export async function executeAssignedXSlots(input: {
         .update({
           where: { id: pub.id },
           data: {
-            strategyVersion: `${input.xMixSlot}|AUTO|slotKey=${assignment.slotKey}|slotHour=${assignment.hour}|slotKind=${assignment.kind ?? "STANDARD"}|FANZA_NORMAL`,
+            strategyVersion: `${input.xMixSlot}|AUTO|slotKey=${assignment.slotKey}|slotHour=${assignment.hour}|slotKind=${assignment.kind ?? "STANDARD"}|WP_ARTICLE`,
             idempotencyKey,
             scheduledAt: assignment.scheduledAt,
           },
