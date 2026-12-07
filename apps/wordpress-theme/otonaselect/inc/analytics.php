@@ -201,7 +201,7 @@ function otonaselect_analytics_record_event(array $payload): array {
 /**
  * @return list<array{postId:int,pv:int,title:string,url:string}>
  */
-function otonaselect_popular_posts(int $limit = 6, int $min_pv = 3): array {
+function otonaselect_popular_posts(int $limit = 6, int $min_pv = 3, bool $fill_all_time = false): array {
 	$store = otonaselect_analytics_get_store();
 	$posts = isset($store['posts']) && is_array($store['posts']) ? $store['posts'] : [];
 	$post_days = isset($store['postDays']) && is_array($store['postDays']) ? $store['postDays'] : [];
@@ -211,6 +211,21 @@ function otonaselect_popular_posts(int $limit = 6, int $min_pv = 3): array {
 		foreach (is_array($day) ? $day : [] as $id => $count) {
 			$window[(string) $id] = ($window[(string) $id] ?? 0) + (int) $count;
 		}
+	}
+	$window = array_filter($window, static fn ($pv) => $pv >= $min_pv);
+	arsort($window);
+	if ($fill_all_time) {
+		// 2026-12-07: the 30-day window started empty (2026-12-04) and the home section vanished. Keep the
+		// 30-day ranking first and fill the remaining slots from all-time views until the window has enough.
+		$all_time = [];
+		foreach ($posts as $id => $row) {
+			if (!isset($window[(string) $id]) && is_array($row)) {
+				$all_time[(string) $id] = (int) ($row['pv'] ?? 0);
+			}
+		}
+		$all_time = array_filter($all_time, static fn ($pv) => $pv >= $min_pv);
+		arsort($all_time);
+		$window += $all_time;
 	}
 	$rows = [];
 	foreach ($window as $id => $pv) {
@@ -231,12 +246,14 @@ function otonaselect_popular_posts(int $limit = 6, int $min_pv = 3): array {
 			'url' => is_string($url) ? otonaselect_replace_legacy_host($url) : '',
 		];
 	}
-	usort($rows, static fn ($a, $b) => $b['pv'] <=> $a['pv']);
+	if (!$fill_all_time) {
+		usort($rows, static fn ($a, $b) => $b['pv'] <=> $a['pv']);
+	}
 	return array_slice($rows, 0, max(0, $limit));
 }
 
 function otonaselect_render_popular_posts_section(int $limit = 6): string {
-	$popular = otonaselect_popular_posts($limit, 3);
+	$popular = otonaselect_popular_posts($limit, 3, true);
 	if (count($popular) < 3) {
 		// Not enough real measurements — hide (no fake ranking).
 		return '';
