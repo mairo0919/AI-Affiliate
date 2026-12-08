@@ -7,7 +7,7 @@ import {
   buildProductMaterialProfileFromPack,
   buildProductMaterialProfileFromFacts,
 } from "../reference-type-profile.js";
-import { performerEntityKey } from "../performer-identity.js";
+import { currentPerformerName, performerEntityKey } from "../performer-identity.js";
 import { skeletonFromMaterialProfile } from "../skeleton-feasibility.js";
 
 const PARA_TITLE =
@@ -209,5 +209,13 @@ describe("R143 performer identity foundation", () => {
         expect(profile.kind).not.toBe("multi_performer");
       });
     }
+  });
+});
+
+describe("currentPerformerName", () => {
+  it("uses the name FANZA lists outside the parentheses for a renamed performer", () => {
+    expect(currentPerformerName("河北彩花（河北彩伽）")).toBe("河北彩花");
+    expect(currentPerformerName("河北彩花(河北彩伽)")).toBe("河北彩花");
+    expect(currentPerformerName(" 乙アリス ")).toBe("乙アリス");
   });
 });

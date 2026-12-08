@@ -14,6 +14,7 @@ import {
   type ArticleImage,
   type RawResearchImageRow,
 } from "../generation/article-images.js";
+import { currentPerformerName } from "../article-pattern/performer-identity.js";
 import { resolvePublicationOffer } from "../publication/offer-resolution.js";
 import { FANZA_PROVIDER_KEY } from "../publication/provider-registry-meta.js";
 import {
@@ -217,7 +218,7 @@ export async function loadCanonicalXSource(
 
   const performers = (researchItem?.tags ?? [])
     .filter((t) => t.researchTag.type.toLowerCase() === "actress")
-    .map((t) => t.researchTag.name);
+    .map((t) => currentPerformerName(t.researchTag.name));
   const series =
     (researchItem?.tags ?? []).find((t) => t.researchTag.type.toLowerCase() === "series")
       ?.researchTag.name ?? null;

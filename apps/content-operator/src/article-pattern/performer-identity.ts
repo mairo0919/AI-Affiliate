@@ -27,6 +27,16 @@ export function normalizePerformerDisplayName(name: string): string {
   return (name ?? "").trim().replace(/\s+/g, " ");
 }
 
+/**
+ * FANZA lists a renamed performer as 「今の名前（前の名前）」, e.g. 河北彩花（河北彩伽）, while older
+ * product titles keep the former name. The name to write is the one outside the parentheses.
+ */
+export function currentPerformerName(name: string): string {
+  const n = normalizePerformerDisplayName(name);
+  const base = n.replace(/（[^）]*）|\([^)]*\)/g, "").trim();
+  return base.length >= 2 ? base : n;
+}
+
 /** Dedupe key — keeps alias-in-parentheses as one entity (metadata row SSOT). */
 export function performerEntityKey(name: string): string {
   return normalizePerformerDisplayName(name).replace(/\s+/g, "");
