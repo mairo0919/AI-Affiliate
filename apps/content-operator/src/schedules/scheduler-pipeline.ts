@@ -58,6 +58,7 @@ import { probeEnabledAdultProviders } from "../providers/adult-provider-registry
 import { runScheduledFanzaDemandCollection } from "../daily-ops/demand-collector.js";
 import { runFanzaPopularDemandDiscovery } from "../daily-ops/demand-discovery.js";
 import { createCampaignSyncState, runCampaignMetaSync } from "../wordpress/campaign-meta-sync.js";
+import { runDueManualAnnouncement } from "../x/manual-announcements.js";
 import { promoteDueWordPressSchedules } from "../stock/wp-publish-status-sync.js";
 
 export const DEFAULT_DUE_SCHEDULE_LIMIT = 20;
@@ -582,6 +583,17 @@ export class SchedulerPipeline {
           .replace(/affiliate_id=[^&\s]+/gi, "affiliate_id=[redacted]")
           .slice(0, 300)}`,
       );
+    }
+
+    try {
+      await runDueManualAnnouncement({
+        prisma: this.database.prisma,
+        config: this.config,
+        logger: this.logger,
+        now: this.now(),
+      });
+    } catch (error) {
+      this.logger.warn(`manual announcement check failed: ${String(error).slice(0, 200)}`);
     }
 
     try {
