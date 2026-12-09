@@ -634,10 +634,13 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
     // Today's recommended work (written by the WordPress stock worker) is probed first so its
     // copy exists for the recommended slot even when demand order would rank it lower.
     const recommendedDays = await loadRecommendedDaysByProductKey(deps.database.prisma, dayKey);
+    // X only introduces works whose WordPress article is published (2026-12-07). Ranking the whole
+    // pool filled the top 20 with works that had no article yet, so no slot could be filled.
+    const xPool = pool.filter((c) => Boolean(c.publishedBlogUrl));
     const rankedByDemand = listRankedXCandidates({
       pool: deps.smokeCanonicalId
-        ? pool.filter((c) => c.canonicalId.toLowerCase() === deps.smokeCanonicalId!.toLowerCase())
-        : pool,
+        ? xPool.filter((c) => c.canonicalId.toLowerCase() === deps.smokeCanonicalId!.toLowerCase())
+        : xPool,
       mixWeights: daily.mixWeights,
       releaseAge: daily.releaseAge,
       recentBlogMix: recentMix,
@@ -658,7 +661,7 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
       excludeCanonicalIds: usedCids,
       blogCanonicalId: plan.blog.selection.selected?.canonicalId ?? null,
     });
-    const recommendedFirst = deps.smokeCanonicalId ? [] : pool.filter((c) => {
+    const recommendedFirst = deps.smokeCanonicalId ? [] : xPool.filter((c) => {
       const key = normalizeProductKey(c.canonicalId);
       return key != null && recommendedDays.has(key) && !usedCids.has(c.canonicalId.trim().toLowerCase());
     });
