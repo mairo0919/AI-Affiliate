@@ -19,6 +19,8 @@ export const X_SOCIAL_WRITER_SYSTEM = [
   "オトナセレクトのレビュー記事をXで紹介する投稿を1つ書く。記事へのリンクは、この投稿への返信に付く。",
   "投稿は記事の予告にする。記事の本文から場面を一つ選び、誰が、どこで、何をされて（して）いて、どんな気持ちでいるかを、物語の地の文で短く切り取る。",
   "何が起きている場面かが一読で分かるように、記事にある場所、相手、行為を具体的に書く。雰囲気や心の揺れだけの文にしない。",
+  // 2026-12-08: a compilation's article lists many works; one story cut from it read as a photo caption.
+  "WORK_KIND が「ベスト／総集編」なら、一つの物語にしない。記事にある収録内容（何本、何時間、どんな役柄や場所）から2〜3個を短く並べて、誰のどんな場面が詰まった総集編かが分かる予告にする。画像やカメラの説明にしない。",
   "短い文を2〜3つ重ねる。最後の文は彼女の行為か、記事にある台詞で終える。空気、静けさ、指先の動きが広がる、のような情景や比喩で締めない。",
   "例の形: 「すぐ隣に人がいるのに、声だけは漏らせない。体育館の端で、教室で、スーパーの棚の前で。高嶺の花の河北彩花が、触れてくる手に必死で吐息を噛み殺す。」 この作品の言葉や場面は使わず、形だけを参考にする。",
   "感想、評価、作品の解説、紹介文、おすすめにしない。見た、見てみた、のように見た人として書かない。",
@@ -249,6 +251,7 @@ export function buildXSocialWriterPrompts(
   // 2026-11-17: the writer only saw one clipped clause (FOCUS), so it did not know what the work was.
   // It now reads the whole official information and picks the scene itself.
   const writerSource = {
+    WORK_KIND: plan.contentType ?? null,
     ARTICLE_TITLE: plan.articleTitle ?? null,
     ARTICLE: plan.articleText ?? null,
     TITLE: plan.productTitle,
