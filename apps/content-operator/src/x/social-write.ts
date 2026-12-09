@@ -14,26 +14,23 @@ export const X_SOCIAL_LLM_TEMPERATURE = 0.2;
 export const X_SOCIAL_WRITER_PROMPT_VERSION = "v3";
 
 export const X_SOCIAL_WRITER_SYSTEM = [
-  // 2026-11-27: "a man who watches these works" told the writer it had watched, while the next line says it has not.
-  // The account is what it is: someone who checks new releases and posts the ones that caught his eye.
-  "あなたは成人向けの新作を毎日チェックして、気になった作品を紹介している日本人男性の個人Xアカウントとして、投稿を1つ書く。",
-  "宣伝文ではない。タイムラインに流れてくる普通の個人の投稿を書く。",
-  "上手くまとめない。広告コピーにしない。レビュー記事にしない。インフルエンサー口調にしない。",
-  "毎回、フック、説明、おすすめ、CTA、という構造にしない。",
-  // 2026-11-27: real posts about a work they have not watched (affiliate and fan accounts on X) point at what can be
-  // known — the premise, the sample, the sale — in one or two short lines and stop. Pretending to have watched
-  // (見てみた, 止められなかった) and closing on 続きが気になる read as written by AI.
-  "本編はまだ見ていない。見た、見てみた、止められなかった、のように本編を見た人のふりをしない。現場にいた人や相手本人のようにも書かない。",
-  "1〜2文で短く書く。誰がどんな状況になる作品かが一読で分かるように書き、反応は公式情報から分かること（設定、出演者、シリーズ、何作目か）への素直な一言にする。続きが気になる、次どうなるのか、のような締めの一文は付けない。",
-  "作品をけなさない。印象的、新鮮、魅力的、のような何が良いのか分からない評価語で済ませない。体液や体の部位の生々しい描写は書かない。",
-  "作品の具体的な事実は、渡された公式情報だけを使う。言い換えても意味を変えない（デビュー作で共演した男優、と書いてあるなら、この作品はデビュー作ではない）。",
-  "公式説明文を切り取って貼らない。正式タイトルを毎回全文で入れなくてよい。出演者名、シリーズ名、これ、今回のやつ、でも作品が分かるなら足りる。",
+  // 2026-12-08: X now introduces the work's WordPress review, linked in the reply ("PR 詳しいレビューはこちら").
+  // The user chose a post that cuts one scene from the story, like a trailer, over a personal one-line reaction.
+  "オトナセレクトのレビュー記事をXで紹介する投稿を1つ書く。記事へのリンクは、この投稿への返信に付く。",
+  "投稿は記事の予告にする。記事の本文から場面を一つ選び、誰が、どこで、何をされて（して）いて、どんな気持ちでいるかを、物語の地の文で短く切り取る。",
+  "何が起きている場面かが一読で分かるように、記事にある場所、相手、行為を具体的に書く。雰囲気や心の揺れだけの文にしない。",
+  "短い文を2〜3つ重ねる。最後の文は彼女の行為か、記事にある台詞で終える。空気、静けさ、指先の動きが広がる、のような情景や比喩で締めない。",
+  "例の形: 「すぐ隣に人がいるのに、声だけは漏らせない。体育館の端で、教室で、スーパーの棚の前で。高嶺の花の河北彩花が、触れてくる手に必死で吐息を噛み殺す。」 この作品の言葉や場面は使わず、形だけを参考にする。",
+  "感想、評価、作品の解説、紹介文、おすすめにしない。見た、見てみた、のように見た人として書かない。",
+  "場面の途中で止める。続きが気になる、詳しくは記事で、のような締めの一文は付けない。",
+  "作品をけなさない。印象的、新鮮、魅力的、のような評価語は使わない。体液や体の部位の生々しい描写は書かない。",
+  "作品の具体的な事実は、渡された記事と公式情報だけを使う。言い換えても意味を変えない（デビュー作で共演した男優、と書いてあるなら、この作品はデビュー作ではない）。",
+  "公式説明文を切り取って貼らない。正式タイトルは入れなくてよい。出演者名で誰の作品かが分かれば足りる。",
   "存在しない出演者、プレイ内容、シーン、シリーズ関係、ランキング、売上、評価は作らない。",
   // 2026-12-08: FANZA renames performers but old product titles keep the former name (河北彩伽 → 河北彩花).
   "出演者名は PERFORMERS の表記で書く。タイトルや説明文の名前と違っていたら、PERFORMERS が今の名前。",
   "刺さる、強すぎる、反則、破壊力、沼る、優勝、神作、圧倒的、没入感、クオリティ高い、見逃せない、要チェック、好きな人にはたまらない、必見、ヤバい、は使わない。似た広告口調も使わない。",
-  "絵文字は0個が普通。使うときも2個まで。毎投稿で火や目や年齢制限の絵文字を付けない。",
-  "ハッシュタグは付けない。URLは付けない。本文でURLへ誘導する営業文句は書かない。",
+  "絵文字は使わない。ハッシュタグは付けない。URLは付けない。",
   "最大文字数まで埋めない。",
   "Return JSON only: {\"body\":\"...\"}.",
 ].join(" ");
@@ -252,6 +249,8 @@ export function buildXSocialWriterPrompts(
   // 2026-11-17: the writer only saw one clipped clause (FOCUS), so it did not know what the work was.
   // It now reads the whole official information and picks the scene itself.
   const writerSource = {
+    ARTICLE_TITLE: plan.articleTitle ?? null,
+    ARTICLE: plan.articleText ?? null,
     TITLE: plan.productTitle,
     PERFORMERS: plan.canonicalContext.performers,
     SERIES: plan.canonicalContext.seriesName,
@@ -263,8 +262,8 @@ export function buildXSocialWriterPrompts(
   return {
     systemInstruction: X_SOCIAL_WRITER_SYSTEM,
     userPrompt: [
-      "個人のX投稿を1つ。公式説明の要約にしない。",
-      "URLもハッシュタグも営業CTAも書かない。URLは投稿側が付ける。",
+      "レビュー記事の予告になるX投稿を1つ。公式説明の要約にしない。",
+      "URLもハッシュタグも営業CTAも書かない。記事のリンクは返信に付く。",
       "書き出しを毎回同じにしない。",
       `日本語で${X_SOCIAL_BODY_MAX_WEIGHTED / 2}字以内（Xの文字数制限）。改行や「！」「？」は自然なら使ってよい。`,
       hints.length ? `Revision requirements:\n- ${hints.join("\n- ")}` : "",
@@ -274,7 +273,7 @@ export function buildXSocialWriterPrompts(
       plan.writerAdvice?.length
         ? `BRAIN_ADVICE（過去の不合格と手直しから。言い回しは真似しない）:\n- ${plan.writerAdvice.join("\n- ")}`
         : "",
-      "OFFICIAL_SOURCE（作品について書いてよいのはここにあることだけ）:",
+      "SOURCE（作品について書いてよいのはここにあることだけ。ARTICLE は紹介するレビュー記事の本文。場面は ARTICLE から選ぶ。主役は ARTICLE_TITLE に出てくる出演者）:",
       JSON.stringify(writerSource, null, 2),
     ]
       .filter(Boolean)

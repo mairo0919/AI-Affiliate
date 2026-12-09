@@ -9,7 +9,8 @@ import type { XSocialPlan } from "./social-plan.js";
 
 export const X_COPY_ARTIFACT_KEY = "xCopyArtifact";
 // v2 (2026-11-17): the writer prompt was rewritten, so copies written under the old prompt are not reused.
-export const X_COPY_REUSE_POLICY_VERSION = "x-copy-reuse-v2";
+// v3 (2026-12-08): the writer now writes a scene trailer for the WordPress review (same reason).
+export const X_COPY_REUSE_POLICY_VERSION = "x-copy-reuse-v3";
 
 /** Logical generations of the same fingerprint. Internal writer rewrites stay inside one generation. */
 export const MAX_LOGICAL_X_COPY_GENERATIONS = 3;

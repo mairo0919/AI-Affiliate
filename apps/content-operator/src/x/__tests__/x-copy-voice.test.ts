@@ -101,13 +101,12 @@ describe("personal X copy voice", () => {
     expect(recent.findings.map((f) => f.code)).toContain("TOO_SIMILAR_TO_RECENT_POST");
   });
 
-  it("asks for what the work is in a short post, without pretending to have watched, and keeps the existing cost gates", () => {
+  it("asks for a scene trailer of the WordPress review, without pretending to have watched, and keeps the existing cost gates", () => {
     const prompts = buildXSocialWriterPrompts(planFor("九井スナオ", "完全主観ホラー"));
-    expect(prompts.systemInstruction).toContain("誰がどんな状況になる作品か");
-    expect(prompts.systemInstruction).toContain("本編を見た人のふりをしない");
-    expect(prompts.systemInstruction).not.toContain("続きが気になる所で止める");
-    expect(prompts.systemInstruction).not.toMatch(/VERY_SHORT|独り言/);
-    expect(prompts.systemInstruction).toContain("個人Xアカウント");
+    expect(prompts.systemInstruction).toContain("レビュー記事をXで紹介する");
+    expect(prompts.systemInstruction).toContain("物語の地の文で短く切り取る");
+    expect(prompts.systemInstruction).toContain("見た人として書かない");
+    expect(prompts.systemInstruction).not.toContain("個人Xアカウント");
     expect(prompts.systemInstruction).not.toContain("http");
     expect(X_SOCIAL_WRITER_PROMPT_VERSION).toBe("v3");
     expect(maxNewXCopyCandidatesForRefill(0)).toBe(0);
@@ -136,6 +135,18 @@ describe("personal X copy voice", () => {
     expect(review.ok, review.findings.map((f) => f.code).join(",")).toBe(true);
   });
 
+  it("accepts the scene trailer the user chose on 2026-12-08", () => {
+    const description =
+      "誰もが憧れる高嶺の花。押しに弱い彼女は、体育館や教室、スーパーなど人のすぐそばで突然痴●される。周りにバレないように必死で声を我慢する。";
+    const plan = { ...planFor("河北彩花", "高嶺の花"), officialDescription: description };
+    const review = reviewXSocialCopy(
+      "すぐ隣に人がいるのに、声だけは漏らせない。\n体育館の端で、教室で、スーパーの棚の前で。高嶺の花の河北彩花が、触れてくる手に必死で吐息を噛み殺す。",
+      plan,
+      { officialDescription: description },
+    );
+    expect(review.ok, review.findings.map((f) => `${f.code}:${f.message}`).join(",")).toBe(true);
+  });
+
   it("keeps the official normal product URL helper off affiliate hosts", () => {
     const url = resolveNormalXProductUrl({
       canonicalCid: "dvaj00760",
@@ -146,5 +157,15 @@ describe("personal X copy voice", () => {
     if (!url.ok) return;
     expect(url.url).toContain("dmm.co.jp");
     expect(url.url).not.toMatch(/affiliate|af_id|otonaselect/i);
+  });
+});
+
+describe("articlePlainText", () => {
+  it("keeps the story and drops images, the credits line and the notices", async () => {
+    const { articlePlainText } = await import("../canonical-x-source.js");
+    const body =
+      '<figure class="x"><img src="a.jpg" alt="pkg" /></figure><p>河北彩花は、誰もが憧れる高嶺の花だ。</p><h2 class="wp-block-heading">声だけは漏らせない</h2><p>彩花は必死に声を押し殺す。</p><p>作品名：高嶺の花 河北彩伽</p><p>本記事はアフィリエイト広告を含む場合があります。</p>';
+    expect(articlePlainText(body)).toBe("河北彩花は、誰もが憧れる高嶺の花だ。\n声だけは漏らせない\n彩花は必死に声を押し殺す。");
+    expect(articlePlainText(null)).toBeNull();
   });
 });

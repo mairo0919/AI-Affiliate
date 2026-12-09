@@ -106,6 +106,9 @@ export type XSocialPlan = {
   productTitle: string;
   /** The official description, given to the writer whole so it knows what the work is. */
   officialDescription?: string | null;
+  /** The WordPress article this post introduces: its title and story text. */
+  articleTitle?: string | null;
+  articleText?: string | null;
   /** Brain advice from past rejections and human fixes. */
   writerAdvice?: string[];
   canonicalContext: {
@@ -129,6 +132,8 @@ export type XPlannerInput = {
   groundedPlanFacts?: string[];
   /** Official product-page description. Same Evidence SSOT as the article. Not an X-only source. */
   officialDescription?: string | null;
+  /** Plain text of the published article the post introduces. */
+  articleText?: string | null;
 };
 
 const SOURCE_VOICE_RE =
@@ -924,6 +929,8 @@ export function planXSocial(input: XPlannerInput): XPlanResult {
       },
       productTitle,
       officialDescription: input.officialDescription?.trim() || null,
+      articleTitle: input.canonicalTitle?.trim() || null,
+      articleText: input.articleText?.trim() || null,
       canonicalContext: {
         performers: performers.filter((p) => p.length >= 2).slice(0, 5),
         seriesName: seriesSafe,

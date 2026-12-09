@@ -56,6 +56,7 @@ export type SocialPipelineInput = {
   claimStatements?: Array<{ id?: string; statement: string }>;
   groundedPlanFacts?: string[];
   officialDescription?: string | null;
+  articleText?: string | null;
   /** Brain advice from past rejections and human fixes (editorial-brain/core/writer-lessons.ts). */
   writerAdvice?: string[];
   maxBodyChars?: number;
@@ -117,6 +118,7 @@ export async function runXSocialPipeline(
     claimStatements: input.claimStatements,
     groundedPlanFacts: input.groundedPlanFacts,
     officialDescription: input.officialDescription,
+    articleText: input.articleText,
   });
 
   if (!planned.ok) {

@@ -408,6 +408,8 @@ export function reviewXSocialCopy(
   const groundedForWords = [
     plan.productTitle,
     opts?.officialDescription,
+    plan.articleTitle,
+    plan.articleText,
     plan.subject,
     plan.contentType,
     plan.canonicalContext.seriesName,

@@ -48,6 +48,8 @@ export type CanonicalXSource = {
   productTitle: string | null;
   /** Official product-page description from SourceDocument.pageEvidence. */
   officialDescription: string | null;
+  /** The published article's story as plain text (no images, credits or notices). */
+  articleText: string | null;
   /** Same resolved images as WP (structuredContent.images). */
   articleImages: ArticleImage[];
 };
@@ -310,8 +312,32 @@ export async function loadCanonicalXSource(
     articlePlanFacts,
     productTitle: researchItem?.title ?? null,
     officialDescription: await loadOfficialDescription(prisma, key, cid.trim()),
+    articleText: articlePlainText(version?.body),
     articleImages,
   };
+}
+
+const ARTICLE_TEXT_MAX_CHARS = 1500;
+
+/**
+ * The article body as the X writer reads it (2026-12-08: X posts are trailers for the article).
+ * Drops images and stops at the credits line 「作品名：」 that precedes the notices.
+ */
+export function articlePlainText(body: string | null | undefined): string | null {
+  if (!body) return null;
+  const text = body
+    .replace(/<figure[\s\S]*?<\/figure>/giu, "")
+    .replace(/<h[1-6][^>]*>/giu, "\n")
+    .replace(/<\/(?:p|h[1-6]|li|div)>/giu, "\n")
+    .replace(/<[^>]+>/gu, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/gu, "")
+    .replace(/&nbsp;/gu, " ")
+    .split(/\n?作品名[：:]/u)[0]!
+    .split("\n")
+    .map((line) => line.replace(/^#+\s*/u, "").trim())
+    .filter(Boolean)
+    .join("\n");
+  return text ? text.slice(0, ARTICLE_TEXT_MAX_CHARS) : null;
 }
 
 async function loadOfficialDescription(
@@ -374,6 +400,7 @@ export async function adaptLoadedCanonicalToX(
     taxonomyTags: source.taxonomyTags,
     articlePlanFacts: source.articlePlanFacts,
     officialDescription: source.officialDescription,
+    articleText: source.articleText,
     writerAdvice: opts?.writerAdvice ?? [],
     articleImages: source.articleImages,
     publishedBlogUrl: source.publishedBlogUrl,
