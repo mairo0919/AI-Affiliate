@@ -155,6 +155,8 @@ export class SchedulerPipeline {
   private readonly optimizationRepo: XOptimizationRepository;
   private readonly opsRepo: XOpsRepository;
   private readonly campaignSync = createCampaignSyncState();
+  /** UTC day on which article generation ran out of LLM budget. */
+  private stockBudgetStopDay: string | null = null;
   private readonly scheduleRepository: ScheduleRepository;
 
   constructor(deps: SchedulerPipelineDeps) {
@@ -658,17 +660,12 @@ export class SchedulerPipeline {
     }
 
     try {
-      const synced = await promoteDueWordPressSchedules({
+      await promoteDueWordPressSchedules({
         prisma: this.database.prisma,
         config: this.config,
         logger: this.logger,
         now: this.now(),
       });
-      if (synced.checked > 0) {
-        this.logger.info(
-          `wordpress publish status sync checked=${synced.checked} promoted=${synced.promoted} publish=${synced.counts.WP_PUBLISHED_INTERNAL_SCHEDULED} future=${synced.counts.WP_FUTURE_INTERNAL_SCHEDULED} draft=${synced.counts.WP_DRAFT_INTERNAL_SCHEDULED} missing=${synced.counts.WP_MISSING} other=${synced.counts.OTHER}`,
-        );
-      }
     } catch (error) {
       this.logger.warn(`wordpress publish status sync failed: ${String(error)}`);
     }
@@ -777,14 +774,24 @@ export class SchedulerPipeline {
     if (!runtime.stockGenerationEnabled) {
       return { skipped: true, skipReason: "STOCK_GENERATION_ENABLED_FALSE" };
     }
+    // The LLM budget day is the UTC day. Once it is spent, every later tick of that day was
+    // blocked again (1,400-2,400 cancelled runs a day, 2026-12-13..15), so wait for the next day.
+    const budgetDay = this.now().toISOString().slice(0, 10);
+    if (this.stockBudgetStopDay === budgetDay) {
+      return { skipped: true, skipReason: "LLM_DAILY_BUDGET_REACHED" };
+    }
     // Continuous generation while unarticled Research remains; batch + daily caps only.
     const lifecycle = new LifecycleRepository(this.database.prisma);
-    return runStockGenerationBatch({
+    const result = await runStockGenerationBatch({
       database: this.database,
       lifecycle,
       config: this.config,
       now: this.now(),
     });
+    if (/BLOCKED_(?:MONTHLY_)?BUDGET/.test(result.systemStop ?? "")) {
+      this.stockBudgetStopDay = budgetDay;
+    }
+    return result;
   }
 
   /** Fill empty JST 12/21/23 future slots within horizon from PUBLIC-eligible APPROVED stock. */

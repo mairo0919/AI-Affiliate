@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyLiveWordPressStatus,
+  promoteDueWordPressSchedules,
   readScheduledInstant,
   shouldSyncInternalPublished,
 } from "./wp-publish-status-sync.js";
@@ -43,5 +44,41 @@ describe("wordpress publish status sync", () => {
       platformMetadata: { publishSlotKey: "2026-10-05T12:00:00+09:00" },
     });
     expect(instant?.toISOString()).toBe("2026-10-05T03:00:00.000Z");
+  });
+
+  it("asks WordPress only about posts whose time has come", async () => {
+    const now = new Date("2026-12-15T12:30:00.000Z");
+    const row = (id: string, scheduledAt: string) => ({
+      id,
+      scheduledAt: new Date(scheduledAt),
+      publishedAt: null,
+      publishedExternalId: id,
+      platformMetadata: {},
+    });
+    const prisma = {
+      publicationTarget: {
+        findMany: async () => [row("101", "2026-12-15T12:00:00.000Z"), row("102", "2026-12-16T12:00:00.000Z")],
+        updateMany: async () => ({ count: 1 }),
+      },
+    };
+    const asked: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      asked.push(url);
+      return new Response(JSON.stringify({ status: "publish" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const result = await promoteDueWordPressSchedules({
+      prisma: prisma as never,
+      config: {
+        wordpressBaseUrl: "https://example.test",
+        wordpressUsername: "u",
+        wordpressApplicationPassword: "p",
+        wordpressAllowExternalRequests: true,
+      } as never,
+      logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as never,
+      now,
+      fetchImpl,
+    });
+    expect(asked).toEqual(["https://example.test/wp-json/wp/v2/posts/101?_fields=id,status"]);
+    expect(result).toMatchObject({ checked: 1, promoted: 1 });
   });
 });

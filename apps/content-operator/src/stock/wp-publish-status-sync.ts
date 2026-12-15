@@ -76,7 +76,7 @@ export async function promoteDueWordPressSchedules(input: {
     return { checked: 0, promoted: 0, counts };
   }
 
-  const rows = await input.prisma.publicationTarget.findMany({
+  const targets = await input.prisma.publicationTarget.findMany({
     where: {
       platform: "WORDPRESS",
       status: "SCHEDULED",
@@ -89,8 +89,16 @@ export async function promoteDueWordPressSchedules(input: {
       publishedExternalId: true,
       platformMetadata: true,
     },
+    orderBy: { scheduledAt: "asc" },
     take: 80,
   });
+  // WordPress publishes a future post at its own time, so only posts whose time has come can have
+  // changed. Asking about the others every minute was ~30k requests a day for nothing (2026-12-15).
+  const rows = targets.filter((row) => {
+    const at = readScheduledInstant(row);
+    return !at || at.getTime() <= now.getTime();
+  });
+  if (rows.length === 0) return { checked: 0, promoted: 0, counts };
 
   const auth = Buffer.from(`${user}:${pass}`).toString("base64");
   const fetchImpl = input.fetchImpl ?? fetch;
