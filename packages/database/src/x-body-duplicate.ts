@@ -52,7 +52,8 @@ const ACTIVE_RESERVATION_STATUSES = new Set([
   "PARTIALLY_PUBLISHED",
 ]);
 
-const NAVIGATION_IDENTITY_QUERY_KEYS = new Set(["id", "cid"]);
+// `p` is the WordPress post id in the article links X replies carry (`/?p=874`, 2026-12-07).
+const NAVIGATION_IDENTITY_QUERY_KEYS = new Set(["id", "cid", "p"]);
 
 export function canonicalNavigationDestination(body: string): string | null {
   const match = body.match(/https?:\/\/[^\s<>]+/i);

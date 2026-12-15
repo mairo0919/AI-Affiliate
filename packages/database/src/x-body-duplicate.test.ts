@@ -185,6 +185,33 @@ describe("publication body duplicate", () => {
     ).toBeNull();
   });
 
+  it("keeps WordPress ?p= article links apart (2026-12-09: every reply after the first was blocked)", () => {
+    const reply = (p: number) => `PR\n詳しいレビューはこちら\nhttps://otonaselect.net/?p=${p}`;
+    const sent = [
+      candidate({
+        postId: "cta-874",
+        publicationId: "pub-874",
+        role: "CTA",
+        body: reply(874),
+        publicationStatus: "PUBLISHED",
+        postStatus: "PUBLISHED",
+        publicationPublishedAt: new Date("2026-09-28T09:00:00.000Z"),
+        postPublishedAt: new Date("2026-09-28T09:00:00.000Z"),
+      }),
+    ];
+    const subject = (p: number): BodyDuplicateSubjectPost => ({
+      id: `cta-${p}`,
+      sequence: 2,
+      role: "CTA",
+      body: reply(p),
+      bodyHash: hashNormalizedBody(reply(p)),
+    });
+    expect(judge([rootPost("root-2108", "宮下玲奈の本文"), subject(2108)], sent)).toBeNull();
+    expect(judge([rootPost("root-874b", "別の本文"), subject(874)], sent)?.kind).toBe(
+      "CTA_PUBLISHED_DESTINATION",
+    );
+  });
+
   it("CASE B: identical ROOT and destination is a duplicate", () => {
     const root = "ROOT A の本文";
     const earlier = [
