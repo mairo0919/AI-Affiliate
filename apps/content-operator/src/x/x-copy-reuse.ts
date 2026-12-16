@@ -12,6 +12,8 @@ import {
   beginXCopyGeneration,
   classifyXCopyOutcome,
   completeXCopyGeneration,
+  isXCopyBudgetStop,
+  nextBudgetDayStart,
   readXCopyArtifact,
   type XCopyClaim,
   restoreXAdaptation,
@@ -191,6 +193,10 @@ export async function resolveXCopyArtifact(input: {
         failureClass: "GENERATION_FAILURE",
       });
       if (!done.committed || !done.artifact) return { value: done };
+      if (isXCopyBudgetStop(message)) {
+        done.artifact.logicalGenerationCount = Math.max(0, done.artifact.logicalGenerationCount - 1);
+        done.artifact.nextRetryAt = nextBudgetDayStart(input.now).toISOString();
+      }
       done.artifact.adaptation = {
         ...done.artifact.adaptation!,
         skip: {

@@ -22,6 +22,16 @@ export const X_COPY_TRANSIENT_RETRY_MS = 5 * 60 * 1000;
 /** A rejected or exhausted copy is written again after this, instead of being dropped for good. */
 export const X_COPY_REJECTED_RETRY_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 
+/** The LLM gate refused the call for the daily or monthly budget, so the writer never ran. */
+export function isXCopyBudgetStop(detail: string | null | undefined): boolean {
+  return /BLOCKED_(?:MONTHLY_)?BUDGET/.test(detail ?? "");
+}
+
+/** LLM budgets are counted per UTC day; a budget stop is tried again when that day rolls over. */
+export function nextBudgetDayStart(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
 /**
  * Ceiling for new X copy generations in one refill.
  * 2026-10-05 production: 9 PASS and 2 transient among candidates that reached the writer.
@@ -258,7 +268,11 @@ export function beginXCopyGeneration(input: {
     const retryAt = same.nextRetryAt ? Date.parse(same.nextRetryAt) : 0;
     if (Number.isFinite(retryAt) && retryAt > nowMs) return { action: "reuse", artifact: same };
     if (same.logicalGenerationCount >= MAX_LOGICAL_X_COPY_GENERATIONS) {
-      if (!cooledDown) return { action: "exhausted", artifact: same };
+      // Budget refusals were counted as generations until 2026-12-16, which locked every
+      // candidate out for three days although the writer never ran.
+      if (!cooledDown && !isXCopyBudgetStop(same.adaptation?.skip?.detail)) {
+        return { action: "exhausted", artifact: same };
+      }
       priorCount = 0;
     }
   }

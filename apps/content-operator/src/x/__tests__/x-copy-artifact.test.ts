@@ -342,6 +342,51 @@ describe("X copy artifact reuse", () => {
     expect(calls).toBe(MAX_LOGICAL_X_COPY_GENERATIONS + 1);
   });
 
+  it("does not count a budget refusal and tries again when the budget day rolls over", async () => {
+    const store = memoryStore();
+    let calls = 0;
+    const generate = async () => {
+      calls += 1;
+      throw new Error("BLOCKED_BUDGET");
+    };
+    let now = new Date("2026-12-14T13:00:00Z");
+    for (let day = 0; day < MAX_LOGICAL_X_COPY_GENERATIONS + 2; day += 1) {
+      await resolveXCopyArtifact({ store, identity: identity(), now, trigger: "probe", generate });
+      expect(calls).toBe(day + 1);
+      const later = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+      await resolveXCopyArtifact({ store, identity: identity(), now: later, trigger: "probe", generate });
+      expect(calls).toBe(day + 1);
+      expect(readXCopyArtifact(store.snapshot())?.logicalGenerationCount).toBe(0);
+      now = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    }
+  });
+
+  it("frees a copy that budget refusals exhausted before 2026-12-16", async () => {
+    const store = memoryStore();
+    let calls = 0;
+    const refused = async () => {
+      calls += 1;
+      return adaptation({
+        skip: { reason: "SOCIAL_REVIEW_FAILED", detail: "BLOCKED_BUDGET", failureClass: "GENERATION_FAILURE" },
+      });
+    };
+    let now = new Date("2026-12-14T13:00:00Z");
+    for (let attempt = 1; attempt <= MAX_LOGICAL_X_COPY_GENERATIONS; attempt += 1) {
+      await resolveXCopyArtifact({ store, identity: identity(), now, trigger: "probe", generate: refused });
+      now = new Date(now.getTime() + X_COPY_TRANSIENT_RETRY_MS + 1000);
+    }
+    expect(readXCopyArtifact(store.snapshot())?.logicalGenerationCount).toBe(MAX_LOGICAL_X_COPY_GENERATIONS);
+    const result = await resolveXCopyArtifact({
+      store,
+      identity: identity(),
+      now,
+      trigger: "probe",
+      generate: async () => adaptation({}),
+    });
+    expect(result.generated).toBe(true);
+    expect(readXCopyArtifact(store.snapshot())?.state).toBe("PASS");
+  });
+
   it("starts at most one generation when probes overlap", async () => {
     const store = memoryStore();
     let calls = 0;
