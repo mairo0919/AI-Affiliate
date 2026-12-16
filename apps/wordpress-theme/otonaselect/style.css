@@ -6,7 +6,7 @@ Description: オトナセレクト専用の軽量ブロックテーマ。note風
 Requires at least: 6.7
 Tested up to: 6.8
 Requires PHP: 8.0
-Version: 1.6.21
+Version: 1.6.22
 License: GNU General Public License v2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Text Domain: otonaselect
@@ -131,10 +131,12 @@ footer.wp-block-group.alignfull > .wp-block-site-title {
 	text-decoration: underline;
 }
 
+/* At least three across above phone width, more when the window is wide (user, 2026-12-16).
+   Six popular and nine new posts then fill whole rows. Phones keep their own rule below. */
 .otonaselect-home .otonaselect-card-grid,
 .otonaselect-home .otonaselect-popular-list {
 	display: grid !important;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 20.5rem), 1fr)) !important;
+	grid-template-columns: repeat(auto-fill, minmax(min(20.5rem, calc((100% - 2.5rem) / 3)), 1fr)) !important;
 	gap: 1.25rem !important;
 	width: 100%;
 	list-style: none;
