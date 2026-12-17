@@ -119,6 +119,19 @@ describe("evidence-taxonomy", () => {
     expect(multi.categories).toEqual(expect.arrayContaining(["VR", "企画"]));
   });
 
+  it("drops FANZA's parenthesized reading from tag names (2026-12-17: BAZOOKA and BAZOOKA（バズーカ）)", () => {
+    const d = deriveWordPressTaxonomyFromEvidence({
+      title: "作品",
+      labels: [
+        { type: "maker", name: "BAZOOKA（バズーカ）" },
+        { type: "label", name: "million(ミリオン)" },
+        { type: "genre", name: "巨乳" },
+      ],
+    });
+    expect(d.tags).toEqual(expect.arrayContaining(["BAZOOKA", "million", "巨乳"]));
+    expect(d.tags.some((t) => /[（(]/.test(t))).toBe(false);
+  });
+
   it("does not invent from empty evidence", () => {
     const empty = deriveWordPressTaxonomyFromEvidence({ title: "", labels: [] });
     expect(empty.categories).toEqual([]);

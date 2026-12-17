@@ -356,6 +356,9 @@ export function deriveWordPressTaxonomyFromEvidence(input: {
   const adultCanonical = new Set(ADULT_TAXONOMY_DICTIONARY.map((t) => t.canonicalName));
   const normalizedTags = uniqPreserve(
     tags
+      // FANZA adds a reading or maker in parentheses (BAZOOKA（バズーカ）, 河北彩花（河北彩伽）); kept, the same
+      // maker or name became two tag pages (2026-12-17).
+      .map((t) => t.replace(/\s*(?:（[^）]*）|\([^)]*\))$/u, "").trim() || t)
       .map((t) => {
         // Adult dictionary canonicals must stay as searchable tags (デビュー ≠ series デビュー作).
         if (adultCanonical.has(t)) return t;
