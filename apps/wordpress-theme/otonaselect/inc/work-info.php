@@ -154,3 +154,25 @@ add_filter('render_block_core/post-content', static function (string $content): 
 	$at = $close + strlen('</p>');
 	return substr($content, 0, $at) . $info . substr($content, $at);
 }, 10, 1);
+
+/**
+ * Affiliate links are ads, so they carry rel="sponsored nofollow" (Google's rule for paid links) and
+ * well-behaved crawlers stop following them. On 2026-12-16 DMM counted 17 clicks in one hour while
+ * the site's own click counter saw none (user, 2026-12-17). Runs after the work info box is added.
+ */
+function otonaselect_mark_affiliate_links(string $html): string {
+	return preg_replace_callback(
+		'/<a\s[^>]*href="https:\/\/al\.(?:fanza|dmm)\.(?:co\.jp|com)\/[^"]*"[^>]*>/i',
+		static function (array $m): string {
+			$tag = $m[0];
+			$need = ['sponsored', 'nofollow', 'noopener', 'noreferrer'];
+			if (preg_match('/\srel="([^"]*)"/i', $tag, $r)) {
+				$rel = array_values(array_unique(array_merge(preg_split('/\s+/', trim($r[1])) ?: [], $need)));
+				return str_replace($r[0], ' rel="' . esc_attr(implode(' ', array_filter($rel))) . '"', $tag);
+			}
+			return substr($tag, 0, -1) . ' rel="' . implode(' ', $need) . '">';
+		},
+		$html
+	) ?? $html;
+}
+add_filter('render_block_core/post-content', 'otonaselect_mark_affiliate_links', 20, 1);

@@ -11,13 +11,20 @@ function read(rel: string): string {
 }
 
 describe("otonaselect SEO foundation contracts", () => {
-  it("ships theme 1.6.21 with rewrite flush version gate", () => {
-    expect(read("style.css")).toMatch(/Version:\s*1\.6\.21/);
+  it("ships theme 1.6.24 with rewrite flush version gate", () => {
+    expect(read("style.css")).toMatch(/Version:\s*1\.6\.24/);
     const tax = read("inc/taxonomies.php");
     expect(tax).toContain("otonaselect-tax-rewrite-1.6.7");
     expect(tax).toContain("flush_rewrite_rules");
     expect(read("inc/site-pages.php")).toContain("/flush-rewrites");
     expect(read("inc/site-pages.php")).toContain("otonaselect-tax-rewrite-1.6.7");
+  });
+
+  it("marks affiliate links in post content as sponsored nofollow", () => {
+    const info = read("inc/work-info.php");
+    expect(info).toContain("function otonaselect_mark_affiliate_links");
+    expect(info).toContain("'sponsored', 'nofollow'");
+    expect(info).toContain("add_filter('render_block_core/post-content', 'otonaselect_mark_affiliate_links', 20, 1);");
   });
 
   it("ships taxonomy hub pages and header nav to dedicated listings", () => {
@@ -51,7 +58,7 @@ describe("otonaselect SEO foundation contracts", () => {
     expect(read("style.css")).toContain("font-size: 32px");
     expect(read("style.css")).toContain("font-size: 26px");
     expect(read("style.css")).toContain("font-size: 20px");
-    expect(read("style.css")).toContain("font-size: 18px");
+    expect(read("style.css")).toContain("font-size: 15px");
     const latest = read("templates/page-latest.html");
     expect(latest).toMatch(/"perPage":12/);
     expect(latest).toMatch(/"order":"desc"/);
