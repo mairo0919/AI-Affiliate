@@ -34,6 +34,8 @@ export interface DailyCandidateScore {
   recommendedRank?: number | null;
   /** Latest FANZA_API_POPULAR rank. Independent from recommended TOP10. */
   popularRank?: number | null;
+  /** Latest FANZA_API_NEW rank. Read only by the daily new-release slot. */
+  newRank?: number | null;
   /** Demand keywords that matched this work's official evidence. */
   matchedDemandKeywords?: string[];
   /** Lowest matched FANZA_INTERNAL_SEARCH rank. Ordinal, not volume. */

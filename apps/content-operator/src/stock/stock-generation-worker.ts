@@ -32,8 +32,10 @@ import {
   countUnusedApprovedStock,
   listUsableNormalStock,
   loadArticledProductKeys,
+  NEW_RELEASE_PUBLICATION_ROLE,
   RECOMMENDED_PUBLICATION_ROLE,
 } from "./approved-stock.js";
+import { isUsableOfficialPageEvidence, readPageEvidenceFromDocMetadata } from "./ensure-official-enrichment.js";
 import { computeStockRefillNeed, loadStockRuntimeConfig } from "./stock-config.js";
 import type { DailyCandidateScore } from "../daily-blog/selection.js";
 import {
@@ -61,6 +63,14 @@ function asStoredJson(value: Record<string, unknown>): object {
   return JSON.parse(JSON.stringify(value)) as object;
 }
 
+/**
+ * When no new release has official-page evidence yet, the new-release slot alone does not start
+ * a generation run again (loading analysis and the pool) until this much later. The Mac capture
+ * runs at 08:10 and 20:10 JST.
+ */
+const NEW_RELEASE_EVIDENCE_RECHECK_MS = 30 * 60_000;
+let newReleaseWaitUntil = 0;
+
 /** Count ContentVersions stamped with stockRoute on a Tokyo calendar day. */
 async function countStockGenerationsOnTokyoDay(
   prisma: DatabaseClient["prisma"],
@@ -79,8 +89,9 @@ async function countStockGenerationsOnTokyoDay(
   });
 }
 
-async function countRecommendedVersionsForDay(
+async function countDailySlotVersionsForDay(
   prisma: DatabaseClient["prisma"],
+  role: string,
   dayKey: string,
   status?: "APPROVED",
 ): Promise<number> {
@@ -88,7 +99,7 @@ async function countRecommendedVersionsForDay(
     where: {
       ...(status ? { status } : {}),
       AND: [
-        { structuredContent: { path: ["publicationRole"], equals: RECOMMENDED_PUBLICATION_ROLE } },
+        { structuredContent: { path: ["publicationRole"], equals: role } },
         { structuredContent: { path: ["recommendedForDay"], equals: dayKey } },
       ],
     },
@@ -96,11 +107,12 @@ async function countRecommendedVersionsForDay(
 }
 
 /**
- * Today's recommended slot needs an article when the slot is still ahead, nothing is
- * booked into it, no approved recommended version waits for it, and attempts remain.
+ * Today's daily slot (recommended or new-release) needs an article when the slot is still ahead,
+ * nothing is booked into it, no approved version of that role waits for it, and attempts remain.
  */
-async function recommendedSlotNeedsArticle(input: {
+async function dailySlotNeedsArticle(input: {
   prisma: DatabaseClient["prisma"];
+  role: string;
   dayKey: string;
   now: Date;
   hour: number;
@@ -119,10 +131,10 @@ async function recommendedSlotNeedsArticle(input: {
     },
   });
   if (booked > 0) return { needed: false, reason: "SLOT_BOOKED" };
-  if ((await countRecommendedVersionsForDay(input.prisma, input.dayKey, "APPROVED")) > 0) {
+  if ((await countDailySlotVersionsForDay(input.prisma, input.role, input.dayKey, "APPROVED")) > 0) {
     return { needed: false, reason: "APPROVED_WAITING" };
   }
-  const attempts = await countRecommendedVersionsForDay(input.prisma, input.dayKey);
+  const attempts = await countDailySlotVersionsForDay(input.prisma, input.role, input.dayKey);
   if (attempts >= input.maxAttempts) return { needed: false, reason: "ATTEMPTS_EXHAUSTED" };
   return { needed: true, reason: "OPEN" };
 }
@@ -135,6 +147,16 @@ export function rankRecommendedCandidates<T extends Pick<DailyCandidateScore, "p
     .filter((c) => typeof c.popularRank === "number" && c.popularRank > 0)
     .slice()
     .sort((a, b) => (a.popularRank as number) - (b.popularRank as number));
+}
+
+/** FANZA's newest works in its own order (ItemList sort=date); works not on that list are not candidates. */
+export function rankNewReleaseCandidates<T extends Pick<DailyCandidateScore, "newRank">>(
+  pool: readonly T[],
+): T[] {
+  return pool
+    .filter((c) => typeof c.newRank === "number" && c.newRank > 0)
+    .slice()
+    .sort((a, b) => (a.newRank as number) - (b.newRank as number));
 }
 
 export type StockGenerationResult = {
@@ -154,6 +176,8 @@ export type StockGenerationResult = {
   approvedVersionIds: string[];
   /** Today's recommended slot: what this run did about it. */
   recommended?: { status: string; canonicalId: string | null };
+  /** Today's new-release slot: what this run did about it. */
+  newRelease?: { status: string; canonicalId: string | null };
   /** Set when generation stopped for a system reason; no candidate was charged for it. */
   systemStop?: string | null;
 };
@@ -191,17 +215,39 @@ export async function runStockGenerationBatch(deps: {
 
   const dayKey = tokyoDateString(now, daily.timezone);
   const generatedToday = await countStockGenerationsOnTokyoDay(deps.database.prisma, dayKey);
-  const recommendedToday = await countRecommendedVersionsForDay(deps.database.prisma, dayKey);
-  const normalGeneratedToday = Math.max(0, generatedToday - recommendedToday);
+  const recommendedToday = await countDailySlotVersionsForDay(
+    deps.database.prisma,
+    RECOMMENDED_PUBLICATION_ROLE,
+    dayKey,
+  );
+  const newReleaseToday = await countDailySlotVersionsForDay(
+    deps.database.prisma,
+    NEW_RELEASE_PUBLICATION_ROLE,
+    dayKey,
+  );
+  const normalGeneratedToday = Math.max(0, generatedToday - recommendedToday - newReleaseToday);
   const usableStock = (await listUsableNormalStock(deps.database.prisma, dayKey)).length;
-  const recommendedSlot = await recommendedSlotNeedsArticle({
+  const recommendedSlot = await dailySlotNeedsArticle({
     prisma: deps.database.prisma,
+    role: RECOMMENDED_PUBLICATION_ROLE,
     dayKey,
     now,
     hour: runtime.recommendedSlotHourJst,
     slotHours: runtime.publishSlotHoursJst,
     maxAttempts: runtime.recommendedMaxAttemptsPerDay,
   });
+  const newReleaseSlot =
+    now.getTime() < newReleaseWaitUntil
+      ? { needed: false, reason: "WAITING_FOR_EVIDENCE" }
+      : await dailySlotNeedsArticle({
+          prisma: deps.database.prisma,
+          role: NEW_RELEASE_PUBLICATION_ROLE,
+          dayKey,
+          now,
+          hour: runtime.newReleaseSlotHourJst,
+          slotHours: runtime.publishSlotHoursJst,
+          maxAttempts: runtime.recommendedMaxAttemptsPerDay,
+        });
 
   // Normal stock is generated only to refill; the daily cap is a safety net on top.
   const remainingDaily = Math.max(0, runtime.maxGenerationsPerDay - normalGeneratedToday);
@@ -218,7 +264,7 @@ export async function runStockGenerationBatch(deps: {
   // toGenerate is this tick's generation capacity. Demand order covers the
   // whole pool; later ticks consume the rest. X slots stay separate.
 
-  if (toGenerate <= 0 && !recommendedSlot.needed) {
+  if (toGenerate <= 0 && !recommendedSlot.needed && !newReleaseSlot.needed) {
     const skipReason =
       !forced && refillNeed <= 0
         ? `STOCK_ABOVE_REFILL_THRESHOLD:usable=${usableStock}`
@@ -241,6 +287,7 @@ export async function runStockGenerationBatch(deps: {
       held: [],
       approvedVersionIds: [],
       recommended: { status: recommendedSlot.reason, canonicalId: null },
+      newRelease: { status: newReleaseSlot.reason, canonicalId: null },
     };
   }
 
@@ -520,6 +567,43 @@ export async function runStockGenerationBatch(deps: {
     }
   }
 
+  // Today's new-release slot: FANZA's newest unpublished work, written today. Railway cannot fetch
+  // the official page (DMM blocks it), so only works the Mac capture already fetched are taken;
+  // the rest wait for its next run instead of failing here.
+  let newReleaseStatus = newReleaseSlot.reason;
+  let newReleaseCid: string | null = null;
+  if (newReleaseSlot.needed && !systemStop) {
+    let pick: DailyCandidateScore | null = null;
+    for (const c of rankNewReleaseCandidates(retryEligiblePool)) {
+      const key = normalizeProductKey(c.canonicalId);
+      if (key && usedThisBatch.has(key)) continue;
+      const doc = await deps.lifecycle.findLatestSourceDocumentByUrlContains(c.canonicalId);
+      if (!doc || !isUsableOfficialPageEvidence(readPageEvidenceFromDocMetadata(doc.metadata))) continue;
+      pick = c;
+      break;
+    }
+    if (!pick) {
+      newReleaseStatus = "NO_NEW_RELEASE_WITH_EVIDENCE";
+      newReleaseWaitUntil = now.getTime() + NEW_RELEASE_EVIDENCE_RECHECK_MS;
+    } else {
+      const productKey = normalizeProductKey(pick.canonicalId) ?? pick.canonicalId;
+      usedThisBatch.add(productKey);
+      newReleaseCid = pick.canonicalId;
+      logger.info(`new_release_slot channel=WP day=${dayKey} cid=${pick.canonicalId} newRank=${pick.newRank}`);
+      const approvedBefore = approvedVersionIds.length;
+      await generateOne(pick, productKey, {
+        publicationRole: NEW_RELEASE_PUBLICATION_ROLE,
+        recommendedForDay: dayKey,
+        newReleaseRank: pick.newRank ?? null,
+      });
+      newReleaseStatus = systemStop
+        ? "SYSTEM_STOP"
+        : approvedVersionIds.length > approvedBefore
+          ? "APPROVED"
+          : "NOT_APPROVED";
+    }
+  }
+
   for (let i = 0; i < toGenerate && !systemStop; i++) {
     let produced = false;
     for (let attempt = 0; attempt < 8 && !produced && !systemStop; attempt++) {
@@ -593,6 +677,7 @@ export async function runStockGenerationBatch(deps: {
     held,
     approvedVersionIds,
     recommended: { status: recommendedStatus, canonicalId: recommendedCid },
+    newRelease: { status: newReleaseStatus, canonicalId: newReleaseCid },
     systemStop,
   };
 }

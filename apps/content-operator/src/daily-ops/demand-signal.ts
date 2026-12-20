@@ -71,6 +71,11 @@ export type DemandPriorityFields = {
   recommendedRank?: number | null;
   /** Latest FANZA_API_POPULAR rank. Not recommended TOP10 and not NEW/REVIEW. */
   popularRank?: number | null;
+  /**
+   * Latest FANZA_API_NEW rank (ItemList sort=date). Only the daily new-release slot reads it;
+   * it never reorders other candidates.
+   */
+  newRank?: number | null;
   matchedDemandKeywords?: string[];
   bestInternalSearchRank?: number | null;
   segmentSignals?: SegmentDemandSignal[];
@@ -552,6 +557,7 @@ export function priorityFieldsForWork(
 ): {
   recommendedRank: number | null;
   popularRank: number | null;
+  newRank: number | null;
   matchedDemandKeywords: string[];
   bestInternalSearchRank: number | null;
   segmentSignals: SegmentDemandSignal[];
@@ -568,6 +574,12 @@ export function priorityFieldsForWork(
   const popular = latest.find(
     (row) =>
       row.source === FANZA_API_POPULAR &&
+      row.contentId != null &&
+      contentKey(row.contentId) === cid,
+  );
+  const newest = latest.find(
+    (row) =>
+      row.source === FANZA_API_NEW &&
       row.contentId != null &&
       contentKey(row.contentId) === cid,
   );
@@ -592,6 +604,7 @@ export function priorityFieldsForWork(
   return {
     recommendedRank: recommended ? recommended.rank : null,
     popularRank: popular ? popular.rank : null,
+    newRank: newest ? newest.rank : null,
     matchedDemandKeywords: matched.map((row) => row.keyword),
     bestInternalSearchRank: matched[0]?.rank ?? null,
     segmentSignals,

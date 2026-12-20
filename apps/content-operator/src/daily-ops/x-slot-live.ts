@@ -790,6 +790,7 @@ export function planXHorizonFromProbes(input: {
   extraDayKey?: string | null;
   extraTimes?: readonly XPostExtraSlotTime[];
   recommendedHour?: number | null;
+  newRelease?: { hour: number; wpHour: number } | null;
 }): XHorizonAssignment[] {
   return planXPostScheduleHorizon({
     now: input.now,
@@ -807,5 +808,6 @@ export function planXHorizonFromProbes(input: {
     extraDayKey: input.extraDayKey,
     extraTimes: input.extraTimes,
     recommendedHour: input.recommendedHour,
+    newRelease: input.newRelease,
   });
 }

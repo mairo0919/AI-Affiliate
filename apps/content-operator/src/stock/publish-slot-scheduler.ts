@@ -3,6 +3,7 @@
  * Slots: WP_PUBLISH_SLOTS_JST (default 21:00 / 22:00 / 23:00 JST, max 3/day).
  * The recommended hour (WP_RECOMMENDED_SLOT_HOUR_JST) only takes the version written for
  * that day's recommended slot; it is never filled from normal stock or booked ahead.
+ * The new-release hour (WP_NEW_RELEASE_SLOT_HOUR_JST) works the same way for the day's newest work.
  * Skip PUBLIC-blocked articles and continue to next eligible.
  * Never touches protected posts 43/46 except scheduling when PUBLIC-eligible.
  */
@@ -25,8 +26,9 @@ import {
   evaluatePublicEligibilityFromStructured,
   extractProductKeyFromStructured,
   extractProviderHint,
-  isHeldForRecommendedSlot,
+  isHeldForDailySlot,
   loadWordPressPostedProductKeys,
+  NEW_RELEASE_PUBLICATION_ROLE,
   readPublicationRole,
   type ApprovedStockRow,
 } from "./approved-stock.js";
@@ -97,14 +99,20 @@ function slotDay(slot: { year: number; month: number; day: number }): string {
   return `${slot.year}-${p(slot.month)}-${p(slot.day)}`;
 }
 
-/** Which queue may fill a slot: the day's recommended version, normal stock, or nothing yet. */
+/** Which queue may fill a slot: the day's recommended or new-release version, normal stock, or nothing yet. */
 export function slotQueueKind(
   slot: { year: number; month: number; day: number; hour: number },
-  input: { recommendedHour: number; todayJst: string },
-): "recommended" | "normal" | "wait" {
-  if (slot.hour !== input.recommendedHour) return "normal";
-  // Recommended works are written on the day they post; later days stay open until then.
-  return slotDay(slot) === input.todayJst ? "recommended" : "wait";
+  input: { recommendedHour: number; newReleaseHour?: number | null; todayJst: string },
+): "recommended" | "newRelease" | "normal" | "wait" {
+  const kind =
+    slot.hour === input.recommendedHour
+      ? "recommended"
+      : input.newReleaseHour != null && slot.hour === input.newReleaseHour
+        ? "newRelease"
+        : null;
+  if (!kind) return "normal";
+  // Daily-slot works are written on the day they post; later days stay open until then.
+  return slotDay(slot) === input.todayJst ? kind : "wait";
 }
 
 function slotKey(year: number, month: number, day: number, hour: number): string {
@@ -294,14 +302,17 @@ export async function runPublishSlotScheduler(deps: {
   const ordered = orderStockByPublicationPriority(queue, demandRanks);
   queue.length = 0;
   const recommendedQueue: typeof queue = [];
+  const newReleaseQueue: typeof queue = [];
   for (const row of ordered) {
     if (row.productKey && posted.has(row.productKey)) {
       // Re-generated versions of products already on WordPress can never be scheduled.
       otherSkipped.push({ contentVersionId: row.contentVersionId, reason: "DUPLICATE_POSTED_PRODUCT" });
       continue;
     }
-    if (isHeldForRecommendedSlot(row, todayJst)) {
-      if (row.recommendedForDay === todayJst) recommendedQueue.push(row);
+    if (isHeldForDailySlot(row, todayJst)) {
+      if (row.recommendedForDay === todayJst) {
+        (row.publicationRole === NEW_RELEASE_PUBLICATION_ROLE ? newReleaseQueue : recommendedQueue).push(row);
+      }
       continue;
     }
     queue.push(row);
@@ -397,7 +408,7 @@ export async function runPublishSlotScheduler(deps: {
     futureTargetPosts: runtime.futureTargetPosts,
     scheduleMaxPerTick: runtime.scheduleMaxPerTick,
   });
-  if (!inventoryBudget.allow && recommendedQueue.length === 0) {
+  if (!inventoryBudget.allow && recommendedQueue.length === 0 && newReleaseQueue.length === 0) {
     return {
       skipped: true,
       skipReason: inventoryBudget.reason ?? "FUTURE_AT_OR_ABOVE_TARGET",
@@ -419,7 +430,7 @@ export async function runPublishSlotScheduler(deps: {
       otherSkipped: [],
     };
   }
-  // The recommended slot is outside the future-inventory budget: it must post every day.
+  // The daily slots are outside the future-inventory budget: they must post every day.
   const maxPerTick = inventoryBudget.allow ? inventoryBudget.budget : 0;
   let openSlotsBeforeReserve = 0;
   for (const slot of slots) {
@@ -427,13 +438,18 @@ export async function runPublishSlotScheduler(deps: {
     if (!reservedKeys.has(key)) openSlotsBeforeReserve += 1;
   }
 
-  const cursors = { normal: 0, recommended: 0 };
+  const cursors = { normal: 0, recommended: 0, newRelease: 0 };
   let normalReserved = 0;
   for (const slot of futureSlotsStillOpen(slots, reservedKeys)) {
-    const kind = slotQueueKind(slot, { recommendedHour: runtime.recommendedSlotHourJst, todayJst });
+    const kind = slotQueueKind(slot, {
+      recommendedHour: runtime.recommendedSlotHourJst,
+      newReleaseHour: runtime.newReleaseSlotHourJst,
+      todayJst,
+    });
     if (kind === "wait") continue;
     if (kind === "normal" && normalReserved >= maxPerTick) continue;
-    const slotQueue = kind === "recommended" ? recommendedQueue : queue;
+    const slotQueue =
+      kind === "recommended" ? recommendedQueue : kind === "newRelease" ? newReleaseQueue : queue;
     const key = slotKey(slot.year, slot.month, slot.day, slot.hour);
 
     let placed = false;

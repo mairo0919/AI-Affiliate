@@ -9,6 +9,7 @@ import type { ChannelCandidate } from "./channel-selection.js";
 import { classifyReleaseAge, type ReleaseAgeThresholds } from "./release-age.js";
 import {
   buildWorkEvidenceSurface,
+  FANZA_API_NEW,
   FANZA_API_POPULAR,
   FANZA_RECOMMENDED_PRODUCT,
   priorityFieldsForWork,
@@ -258,6 +259,7 @@ async function attachDemandPriority(
       ...candidate,
       recommendedRank: fields.recommendedRank,
       popularRank: fields.popularRank,
+      newRank: fields.newRank,
       matchedDemandKeywords: fields.matchedDemandKeywords,
       bestInternalSearchRank: fields.bestInternalSearchRank,
       segmentSignals: fields.segmentSignals,
@@ -266,8 +268,11 @@ async function attachDemandPriority(
   });
 }
 
+/** Newest FANZA works kept in the pool for the daily new-release slot (2026-12-21). */
+export const NEW_RELEASE_SUPPLEMENT_SIZE = 10;
+
 /**
- * Recommended and popular works missing from analysis/WP inventory.
+ * Recommended, popular and newest works missing from analysis/WP inventory.
  * Channel gates still decide whether each one can be generated or posted.
  */
 export function demandSupplementContentIds(
@@ -283,9 +288,13 @@ export function demandSupplementContentIds(
     .slice()
     .sort((a, b) => a.rank - b.rank)
     .slice(0, 30);
+  const newest = snapshot
+    .filter((row) => row.source === FANZA_API_NEW && row.contentId && row.rank <= NEW_RELEASE_SUPPLEMENT_SIZE)
+    .slice()
+    .sort((a, b) => a.rank - b.rank);
   const ids: string[] = [];
   const seen = new Set<string>();
-  for (const row of [...recommended, ...popular]) {
+  for (const row of [...recommended, ...popular, ...newest]) {
     const cid = row.contentId?.trim() ?? "";
     const key = cid.toLowerCase();
     if (!key || already.has(key) || seen.has(key)) continue;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { computeStockRefillNeed, loadStockRuntimeConfig } from "./stock-config.js";
 import { slotQueueKind } from "./publish-slot-scheduler.js";
-import { isHeldForRecommendedSlot } from "./approved-stock.js";
-import { rankRecommendedCandidates } from "./stock-generation-worker.js";
+import { isHeldForDailySlot } from "./approved-stock.js";
+import { rankNewReleaseCandidates, rankRecommendedCandidates } from "./stock-generation-worker.js";
 
 describe("normal stock refill", () => {
   const base = { refillBelow: 9, refillTarget: 21 };
@@ -36,6 +36,7 @@ describe("normal stock refill", () => {
     expect(defaults.stockRefillBelow).toBe(9);
     expect(defaults.stockRefillTarget).toBe(21);
     expect(defaults.recommendedSlotHourJst).toBe(22);
+    expect(defaults.newReleaseSlotHourJst).toBe(21);
   });
 });
 
@@ -51,9 +52,9 @@ describe("WordPress recommended slot", () => {
 
   it("holds a recommended version for its day and releases it afterwards", () => {
     const rec = { publicationRole: "RECOMMENDED", recommendedForDay: today };
-    expect(isHeldForRecommendedSlot(rec, today)).toBe(true);
-    expect(isHeldForRecommendedSlot(rec, "2026-10-21")).toBe(false);
-    expect(isHeldForRecommendedSlot({ publicationRole: null, recommendedForDay: null }, today)).toBe(false);
+    expect(isHeldForDailySlot(rec, today)).toBe(true);
+    expect(isHeldForDailySlot(rec, "2026-10-21")).toBe(false);
+    expect(isHeldForDailySlot({ publicationRole: null, recommendedForDay: null }, today)).toBe(false);
   });
 
   it("orders recommended candidates by popular rank and ignores unranked works", () => {
@@ -61,6 +62,34 @@ describe("WordPress recommended slot", () => {
       { id: "b", popularRank: 7 },
       { id: "none", popularRank: null },
       { id: "a", popularRank: 2 },
+    ]);
+    expect(ranked.map((c) => c.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("WordPress new-release slot", () => {
+  const today = "2026-12-22";
+  const slot = (day: number, hour: number) => ({ year: 2026, month: 12, day, hour });
+  const input = { recommendedHour: 22, newReleaseHour: 21, todayJst: today };
+
+  it("fills today's new-release hour only from its own queue and waits on later days", () => {
+    expect(slotQueueKind(slot(22, 21), input)).toBe("newRelease");
+    expect(slotQueueKind(slot(23, 21), input)).toBe("wait");
+    expect(slotQueueKind(slot(22, 22), input)).toBe("recommended");
+    expect(slotQueueKind(slot(22, 23), input)).toBe("normal");
+  });
+
+  it("holds a new-release version for its day like a recommended one", () => {
+    const fresh = { publicationRole: "NEW_RELEASE", recommendedForDay: today };
+    expect(isHeldForDailySlot(fresh, today)).toBe(true);
+    expect(isHeldForDailySlot(fresh, "2026-12-23")).toBe(false);
+  });
+
+  it("orders new-release candidates by FANZA's new-list rank and ignores works not on it", () => {
+    const ranked = rankNewReleaseCandidates([
+      { id: "b", newRank: 3 },
+      { id: "none", newRank: null },
+      { id: "a", newRank: 1 },
     ]);
     expect(ranked.map((c) => c.id)).toEqual(["a", "b"]);
   });

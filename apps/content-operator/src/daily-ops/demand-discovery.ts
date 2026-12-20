@@ -1,7 +1,7 @@
 /**
- * FANZA_API_POPULAR as a Research discovery source.
+ * FANZA recommended, popular and newest works as a Research discovery source.
  * Uses the existing DMM ItemList client, mapper, and ResearchRepository.
- * Does not ingest NEW, REVIEW, or segment lists.
+ * Only the top of the NEW list is ingested; REVIEW and segment lists are not.
  */
 
 import type { AppConfig } from "@ai-affiliate/config";
@@ -12,11 +12,12 @@ import { DmmApiClient } from "../providers/fanza/dmm-api-client.js";
 import type { DmmItem } from "../providers/fanza/dmm-api-types.js";
 import { mapDmmItemToCollected } from "../providers/fanza/fanza-mapper.js";
 import { loadLatestDemandSnapshot } from "./demand-store.js";
-import { FANZA_API_POPULAR, FANZA_RECOMMENDED_PRODUCT } from "./demand-signal.js";
+import { FANZA_API_NEW, FANZA_API_POPULAR, FANZA_RECOMMENDED_PRODUCT } from "./demand-signal.js";
 import { jstDayStart } from "./demand-collector.js";
+import { NEW_RELEASE_SUPPLEMENT_SIZE } from "./candidate-pool.js";
 
 export const POPULAR_DISCOVERY_DAILY_CAP = 20;
-/** Recommended ranks are 1-10; popular ranks are placed after them. */
+/** Recommended ranks are 1-10; newest, then popular ranks are placed after them. */
 const RECOMMENDED_RANK_SPAN = 10;
 const DISCOVERY_SOURCE_KEY = "demandDiscoverySource";
 
@@ -109,13 +110,20 @@ export async function runFanzaPopularDemandDiscovery(deps: {
   const snapshot = await loadLatestDemandSnapshot(deps.prisma);
   // The affiliate-admin recommended TOP10 comes first, then the API popular list (2026-11-27: the
   // recommended works were never fetched, so most of them had no ResearchItem to write about).
+  // The newest works the daily new-release slot can pick go between them (2026-12-21).
+  const popular = snapshot.filter((row) => row.source === FANZA_API_POPULAR && row.contentId);
+  const popularRankByCid = new Map(popular.map((row) => [row.contentId!.trim().toLowerCase(), row.rank]));
   const ranked = [
     ...snapshot
       .filter((row) => row.source === FANZA_RECOMMENDED_PRODUCT && row.contentId)
       .map((row) => ({ contentId: row.contentId!, rank: row.rank })),
     ...snapshot
-      .filter((row) => row.source === FANZA_API_POPULAR && row.contentId)
+      .filter((row) => row.source === FANZA_API_NEW && row.contentId && row.rank <= NEW_RELEASE_SUPPLEMENT_SIZE)
       .map((row) => ({ contentId: row.contentId!, rank: RECOMMENDED_RANK_SPAN + row.rank })),
+    ...popular.map((row) => ({
+      contentId: row.contentId!,
+      rank: RECOMMENDED_RANK_SPAN + NEW_RELEASE_SUPPLEMENT_SIZE + row.rank,
+    })),
   ];
   if (ranked.length === 0) return empty;
 
@@ -180,9 +188,9 @@ export async function runFanzaPopularDemandDiscovery(deps: {
       const mapped = mapDmmItemToCollected(item, {
         collectedAt: now,
         recordedAt: now,
-        // Only popular rows carry an API popularity rank; recommended rows have none.
-        includeRankingMetric: row.rank > RECOMMENDED_RANK_SPAN,
-        rankingPosition: row.rank - RECOMMENDED_RANK_SPAN,
+        // Only popular rows carry an API popularity rank; recommended and newest rows have none.
+        includeRankingMetric: popularRankByCid.has(row.contentId.toLowerCase()),
+        rankingPosition: popularRankByCid.get(row.contentId.toLowerCase()),
       });
       if (!mapped.item) {
         errors.push(`${row.contentId}: map_failed`);

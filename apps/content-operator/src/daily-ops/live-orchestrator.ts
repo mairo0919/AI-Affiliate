@@ -72,7 +72,8 @@ import {
   listUpcomingXPostSlots,
   shouldPlanXHorizon,
 } from "./x-post-schedule.js";
-import { loadRecommendedDaysByProductKey } from "../stock/approved-stock.js";
+import { loadDailySlotWorksByProductKey } from "../stock/approved-stock.js";
+import { loadStockRuntimeConfig } from "../stock/stock-config.js";
 import { normalizeProductKey } from "./blog-product-exclusion.js";
 import { maxNewXCopyCandidatesForRefill, readConfiguredXCopyRefillCap } from "../x/x-copy-artifact.js";
 import { formatXRefillNote } from "../x/x-copy-refill.js";
@@ -200,6 +201,11 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
   const extraNeeded = Math.max(0, extraBudgetToday - xCounts.extra);
   const xRoom = Math.max(0, daily.xHardCapPerDay - xCounts.total);
   const xNeeded = Math.min(regularNeeded + extraNeeded, xRoom);
+  // The X new-release slot waits for the article the WordPress new-release slot publishes.
+  const xNewRelease = {
+    hour: daily.xNewReleaseSlotHourJst,
+    wpHour: loadStockRuntimeConfig().newReleaseSlotHourJst,
+  };
 
   let openFutureSlots = 0;
   if (!deps.forceSmoke) {
@@ -219,7 +225,10 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
     });
     openFutureSlots =
       upcomingXSlots.length -
-      countWaitingRecommendedSlots(upcomingXSlots, daily.xRecommendedSlotHourJst, dayKey);
+      countWaitingRecommendedSlots(upcomingXSlots, daily.xRecommendedSlotHourJst, dayKey, {
+        ...xNewRelease,
+        now,
+      });
   }
 
   if (
@@ -631,9 +640,9 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
     const usedCids = await loadPostedXCanonicalIds(deps.database.prisma);
     const usedCvs = await loadPostedXContentVersionIds(deps.database.prisma);
 
-    // Today's recommended work (written by the WordPress stock worker) is probed first so its
-    // copy exists for the recommended slot even when demand order would rank it lower.
-    const recommendedDays = await loadRecommendedDaysByProductKey(deps.database.prisma, dayKey);
+    // Today's recommended and new-release works (written by the WordPress stock worker) are probed
+    // first so their copy exists for their slots even when demand order would rank them lower.
+    const recommendedDays = await loadDailySlotWorksByProductKey(deps.database.prisma, dayKey);
     // X only introduces works whose WordPress article is published (2026-12-07). Ranking the whole
     // pool filled the top 20 with works that had no article yet, so no slot could be filled.
     const xPool = pool.filter((c) => Boolean(c.publishedBlogUrl));
@@ -698,10 +707,10 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
       ),
       llm: xCopyLlm,
     });
-    const probes = probed.probes.map((probe) => ({
-      ...probe,
-      recommendedForDay: recommendedDays.get(normalizeProductKey(probe.canonicalId) ?? "") ?? null,
-    }));
+    const probes = probed.probes.map((probe) => {
+      const slotWork = recommendedDays.get(normalizeProductKey(probe.canonicalId) ?? "");
+      return { ...probe, recommendedForDay: slotWork?.day ?? null, dailySlotRole: slotWork?.role ?? null };
+    });
     const refillNote = formatXRefillNote(probed.metrics);
     deps.logger.info(refillNote);
 
@@ -723,6 +732,7 @@ export async function runDailyMultiChannelLive(deps: DailyLiveDeps): Promise<Dai
       extraDayKey: daily.xPostExtraSlotsDayJst,
       extraTimes: daily.xPostExtraSlotTimesJst,
       recommendedHour: daily.xRecommendedSlotHourJst,
+      newRelease: xNewRelease,
     }).filter((a) => a.status === "ASSIGNED");
 
     const rankedByCid = new Map(

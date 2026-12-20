@@ -24,13 +24,16 @@ export type ApprovedStockRow = {
   hasWordPressTarget: boolean;
   publicEligible: boolean;
   publicBlockReasons: string[];
-  /** "RECOMMENDED" when written for a day's recommended slot. */
+  /** "RECOMMENDED" / "NEW_RELEASE" when written for that daily slot. */
   publicationRole: string | null;
-  /** JST day (YYYY-MM-DD) whose recommended slot this version was written for. */
+  /** JST day (YYYY-MM-DD) whose daily slot (recommended or new-release) this version was written for. */
   recommendedForDay: string | null;
 };
 
 export const RECOMMENDED_PUBLICATION_ROLE = "RECOMMENDED";
+export const NEW_RELEASE_PUBLICATION_ROLE = "NEW_RELEASE";
+/** Roles written on the day they post, for one fixed hour of that day. */
+export const DAILY_SLOT_ROLES: readonly string[] = [RECOMMENDED_PUBLICATION_ROLE, NEW_RELEASE_PUBLICATION_ROLE];
 
 function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -187,13 +190,14 @@ export function readPublicationRole(structured: unknown): {
   };
 }
 
-/** A recommended version stays reserved for its own day; after that day it is ordinary stock. */
-export function isHeldForRecommendedSlot(
+/** A daily-slot version stays reserved for its own day; after that day it is ordinary stock. */
+export function isHeldForDailySlot(
   row: Pick<ApprovedStockRow, "publicationRole" | "recommendedForDay">,
   todayJst: string,
 ): boolean {
   return (
-    row.publicationRole === RECOMMENDED_PUBLICATION_ROLE &&
+    row.publicationRole != null &&
+    DAILY_SLOT_ROLES.includes(row.publicationRole) &&
     row.recommendedForDay != null &&
     row.recommendedForDay >= todayJst
   );
@@ -242,7 +246,7 @@ export async function listUsableNormalStock(
     (row) =>
       row.publicEligible &&
       !(row.productKey && posted.has(row.productKey)) &&
-      !isHeldForRecommendedSlot(row, todayJst),
+      !isHeldForDailySlot(row, todayJst),
   );
 }
 
@@ -382,28 +386,30 @@ export async function loadWordPressLiveProductKeys(config: AppConfig): Promise<{
 }
 
 /**
- * Approved recommended works for today or later, keyed by product key → JST day.
- * X uses this so its recommended slot carries the same work as WordPress.
+ * Approved daily-slot works (recommended, new-release) for today or later, keyed by product key.
+ * X uses this so its daily slots carry the same works as WordPress.
  */
-export async function loadRecommendedDaysByProductKey(
+export async function loadDailySlotWorksByProductKey(
   prisma: DatabaseClient["prisma"],
   todayJst: string,
-): Promise<Map<string, string>> {
+): Promise<Map<string, { day: string; role: string }>> {
   const versions = await prisma.contentVersion.findMany({
     where: {
       status: "APPROVED",
-      structuredContent: { path: ["publicationRole"], equals: RECOMMENDED_PUBLICATION_ROLE },
+      OR: DAILY_SLOT_ROLES.map((role) => ({
+        structuredContent: { path: ["publicationRole"], equals: role },
+      })),
     },
     select: { structuredContent: true },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  const out = new Map<string, string>();
+  const out = new Map<string, { day: string; role: string }>();
   for (const v of versions) {
     const role = readPublicationRole(v.structuredContent);
     const key = extractProductKeyFromStructured(v.structuredContent);
-    if (key && role.recommendedForDay && role.recommendedForDay >= todayJst && !out.has(key)) {
-      out.set(key, role.recommendedForDay);
+    if (key && role.publicationRole && role.recommendedForDay && role.recommendedForDay >= todayJst && !out.has(key)) {
+      out.set(key, { day: role.recommendedForDay, role: role.publicationRole });
     }
   }
   return out;

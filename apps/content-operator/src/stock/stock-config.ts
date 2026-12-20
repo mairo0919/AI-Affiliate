@@ -13,7 +13,12 @@ export const DEFAULT_PUBLISH_SLOT_HOURS_JST = [12, 21, 23] as const;
  * Active only when this hour is one of the publish slots (production: WP_PUBLISH_SLOTS_JST=21,22,23).
  */
 export const DEFAULT_RECOMMENDED_SLOT_HOUR_JST = 22;
-/** Writer attempts per JST day for the recommended slot before it is left empty. */
+/**
+ * The daily slot for today's newest unpublished FANZA work (ItemList sort=date), written the same day
+ * (2026-12-21, user: one of the day's posts goes to a new release). Same rules as the recommended slot.
+ */
+export const DEFAULT_NEW_RELEASE_SLOT_HOUR_JST = 21;
+/** Writer attempts per JST day for the recommended (and new-release) slot before it is left empty. */
 export const DEFAULT_RECOMMENDED_MAX_ATTEMPTS_PER_DAY = 3;
 /** Normal stock is generated only when usable stock drops below this... */
 export const DEFAULT_STOCK_REFILL_BELOW = 9;
@@ -45,6 +50,7 @@ export function loadStockRuntimeConfig(env: NodeJS.ProcessEnv = process.env): {
   maxGenerationsPerDay: number;
   publishSlotHoursJst: number[];
   recommendedSlotHourJst: number;
+  newReleaseSlotHourJst: number;
   recommendedMaxAttemptsPerDay: number;
   stockRefillBelow: number;
   stockRefillTarget: number;
@@ -103,6 +109,7 @@ export function loadStockRuntimeConfig(env: NodeJS.ProcessEnv = process.env): {
     ),
     publishSlotHoursJst: slots.length > 0 ? slots : [...DEFAULT_PUBLISH_SLOT_HOURS_JST],
     recommendedSlotHourJst: parseHour(env.WP_RECOMMENDED_SLOT_HOUR_JST, DEFAULT_RECOMMENDED_SLOT_HOUR_JST),
+    newReleaseSlotHourJst: parseHour(env.WP_NEW_RELEASE_SLOT_HOUR_JST, DEFAULT_NEW_RELEASE_SLOT_HOUR_JST),
     recommendedMaxAttemptsPerDay: parsePositive(
       env.RECOMMENDED_MAX_ATTEMPTS_PER_DAY,
       DEFAULT_RECOMMENDED_MAX_ATTEMPTS_PER_DAY,

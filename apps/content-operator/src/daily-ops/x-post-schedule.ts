@@ -3,6 +3,8 @@
  * - Regular: max DAILY_X_POSTS (default 3) — 12:00 / 18:00 SECONDARY + 23:00 MAIN
  * - The recommended hour (default 22:00, active only when it is one of the slots) only takes
  *   the work written for that day's recommended slot; other days' recommended slots stay open
+ * - The new-release hour (default 23:00) waits until an hour after that day's WordPress new-release
+ *   slot, then takes the day's new-release work, or a normal work when there is none
  * - Optional date-scoped EXTRA HH:MM slots with a separate quota
  * - Hard cap = regular + extra (default 4 when extras present)
  * - Fill open future slots in wall-clock order (earliest future slot first)
@@ -14,6 +16,10 @@
 export const DEFAULT_X_POST_SLOT_HOURS_JST = [12, 18, 23] as const;
 export const DEFAULT_X_MAIN_POST_SLOT_HOUR_JST = 23;
 export const DEFAULT_X_RECOMMENDED_SLOT_HOUR_JST = 22;
+/** One of the day's X posts goes to the day's new release (2026-12-21, user). */
+export const DEFAULT_X_NEW_RELEASE_SLOT_HOUR_JST = 23;
+/** Time after the WordPress new-release slot for its article to show up as published. */
+export const X_NEW_RELEASE_WAIT_AFTER_WP_MS = 60 * 60_000;
 export const DEFAULT_X_POSTS_PER_DAY = 3;
 
 export type XPostSlotRole = "MAIN" | "SECONDARY";
@@ -37,23 +43,36 @@ export type XScheduleCandidate = {
   skipReason?: string | null;
   /** Lower is better (optional). */
   rank?: number;
-  /** JST day whose recommended slot this work was written for. */
+  /** JST day whose daily slot (recommended or new-release) this work was written for. */
   recommendedForDay?: string | null;
+  /** "RECOMMENDED" or "NEW_RELEASE" for a daily-slot work; missing means RECOMMENDED. */
+  dailySlotRole?: string | null;
 };
 
+/** The new-release X slot of a day opens an hour after that day's WordPress new-release slot. */
+export function isXNewReleaseSlotOpen(dayKey: string, now: Date, wpNewReleaseHour: number): boolean {
+  const wpSlot = new Date(`${dayKey}T${pad2(wpNewReleaseHour)}:00:00+09:00`);
+  return now.getTime() >= wpSlot.getTime() + X_NEW_RELEASE_WAIT_AFTER_WP_MS;
+}
+
 /**
- * Open future recommended slots on later days. They wait for that day's work, so
- * generating copy for them now would only produce copy that cannot be placed.
+ * Open future daily slots that cannot take anything yet: recommended slots on later days, and
+ * new-release slots before they open. Generating copy for them now would only produce copy that
+ * cannot be placed.
  */
 export function countWaitingRecommendedSlots(
   slots: readonly Pick<XPostTimeSlot, "hour" | "kind" | "slotKey">[],
   recommendedHour: number | null | undefined,
   todayKey: string,
+  newRelease?: { hour: number; wpHour: number; now: Date } | null,
 ): number {
-  if (recommendedHour == null) return 0;
-  return slots.filter(
-    (s) => s.hour === recommendedHour && (s.kind ?? "STANDARD") === "STANDARD" && s.slotKey.slice(0, 10) !== todayKey,
-  ).length;
+  return slots.filter((s) => {
+    if ((s.kind ?? "STANDARD") !== "STANDARD") return false;
+    const day = s.slotKey.slice(0, 10);
+    if (recommendedHour != null && s.hour === recommendedHour) return day !== todayKey;
+    if (newRelease && s.hour === newRelease.hour) return !isXNewReleaseSlotOpen(day, newRelease.now, newRelease.wpHour);
+    return false;
+  }).length;
 }
 
 export type XSlotAssignmentStatus = "ASSIGNED" | "EMPTY" | "SKIP_SLOT";
@@ -255,6 +274,10 @@ export function allocateXPostSlots(input: {
   dayKey?: string;
   /** Hour reserved for the day's recommended work (null = no recommended slot). */
   recommendedHour?: number | null;
+  /** Hour that prefers the day's new-release work (null = no new-release slot). */
+  newReleaseHour?: number | null;
+  /** False until the new-release slot opens (see isXNewReleaseSlotOpen); it then stays empty. */
+  newReleaseSlotOpen?: boolean;
 }): XSlotAssignment[] {
   const maxStandard = Math.max(
     0,
@@ -338,12 +361,28 @@ export function allocateXPostSlots(input: {
       continue;
     }
     const allowed = canAssign(kind);
+    const dailySlot = input.dayKey != null && kind === "STANDARD";
     const recommendedSlot =
-      input.recommendedHour != null && input.dayKey != null && kind === "STANDARD" && slot.hour === input.recommendedHour;
-    // The recommended slot takes only the day's recommended work; other slots never take it.
-    const index = queue.findIndex((c) =>
-      recommendedSlot ? c.recommendedForDay === input.dayKey : !(input.dayKey && c.recommendedForDay === input.dayKey),
-    );
+      dailySlot && input.recommendedHour != null && slot.hour === input.recommendedHour;
+    const newReleaseSlot =
+      dailySlot && !recommendedSlot && input.newReleaseHour != null && slot.hour === input.newReleaseHour;
+    const todaysDailyWork = (c: XScheduleCandidate, role?: string) =>
+      Boolean(input.dayKey) &&
+      c.recommendedForDay === input.dayKey &&
+      (role == null || (c.dailySlotRole ?? "RECOMMENDED") === role);
+    // The recommended slot takes only the day's recommended work. The new-release slot takes the
+    // day's new-release work, else a normal work. Other slots never take the day's daily-slot works.
+    let index = -1;
+    if (recommendedSlot) {
+      index = queue.findIndex((c) => todaysDailyWork(c, "RECOMMENDED"));
+    } else if (newReleaseSlot) {
+      if (input.newReleaseSlotOpen) {
+        index = queue.findIndex((c) => todaysDailyWork(c, "NEW_RELEASE"));
+        if (index < 0) index = queue.findIndex((c) => !todaysDailyWork(c));
+      }
+    } else {
+      index = queue.findIndex((c) => !todaysDailyWork(c));
+    }
     const cand = allowed && index >= 0 ? queue.splice(index, 1)[0] ?? null : null;
     if (cand) {
       markAssigned(kind);
@@ -373,6 +412,8 @@ export function allocateXPostSlots(input: {
         candidate: null,
         reason: recommendedSlot && allowed
           ? "recommended_not_ready"
+          : newReleaseSlot && allowed && !input.newReleaseSlotOpen
+          ? "new_release_not_ready"
           : pass.length === 0
           ? "no_pass_candidates"
           : !allowed
@@ -561,6 +602,8 @@ export function planXPostScheduleHorizon(input: {
   extraDayKey?: string | null;
   extraTimes?: readonly XPostExtraSlotTime[];
   recommendedHour?: number | null;
+  /** X new-release hour and the WordPress new-release hour it waits for. */
+  newRelease?: { hour: number; wpHour: number } | null;
 }): XHorizonAssignment[] {
   const filled = new Set(
     input.filledSlotKeys instanceof Set
@@ -635,6 +678,10 @@ export function planXPostScheduleHorizon(input: {
       usedContentVersionIds: usedCv,
       dayKey,
       recommendedHour: input.recommendedHour,
+      newReleaseHour: input.newRelease?.hour ?? null,
+      newReleaseSlotOpen: input.newRelease
+        ? isXNewReleaseSlotOpen(dayKey, input.now, input.newRelease.wpHour)
+        : false,
     });
 
     for (const a of dayPlan) {
