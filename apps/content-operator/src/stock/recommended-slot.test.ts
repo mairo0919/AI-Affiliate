@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeStockRefillNeed, loadStockRuntimeConfig } from "./stock-config.js";
-import { slotQueueKind } from "./publish-slot-scheduler.js";
+import { newReleaseSlotTakesStock, slotQueueKind } from "./publish-slot-scheduler.js";
 import { isHeldForDailySlot } from "./approved-stock.js";
 import { rankNewReleaseCandidates, rankRecommendedCandidates } from "./stock-generation-worker.js";
 
@@ -77,6 +77,14 @@ describe("WordPress new-release slot", () => {
     expect(slotQueueKind(slot(23, 21), input)).toBe("wait");
     expect(slotQueueKind(slot(22, 22), input)).toBe("recommended");
     expect(slotQueueKind(slot(22, 23), input)).toBe("normal");
+  });
+
+  it("moves normal stock up into the new-release slot an hour before it when no new release waits", () => {
+    const slotAt = new Date("2026-12-22T21:00:00+09:00");
+    const at = (hhmm: string) => new Date(`2026-12-22T${hhmm}:00+09:00`);
+    expect(newReleaseSlotTakesStock({ slotAt, now: at("19:59"), newReleaseWaiting: false })).toBe(false);
+    expect(newReleaseSlotTakesStock({ slotAt, now: at("20:00"), newReleaseWaiting: false })).toBe(true);
+    expect(newReleaseSlotTakesStock({ slotAt, now: at("20:30"), newReleaseWaiting: true })).toBe(false);
   });
 
   it("holds a new-release version for its day like a recommended one", () => {

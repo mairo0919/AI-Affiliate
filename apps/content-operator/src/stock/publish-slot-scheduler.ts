@@ -3,7 +3,8 @@
  * Slots: WP_PUBLISH_SLOTS_JST (default 21:00 / 22:00 / 23:00 JST, max 3/day).
  * The recommended hour (WP_RECOMMENDED_SLOT_HOUR_JST) only takes the version written for
  * that day's recommended slot; it is never filled from normal stock or booked ahead.
- * The new-release hour (WP_NEW_RELEASE_SLOT_HOUR_JST) works the same way for the day's newest work.
+ * The new-release hour (WP_NEW_RELEASE_SLOT_HOUR_JST) works the same way for the day's newest work;
+ * when no new-release version exists an hour before the slot, the next normal stock takes it.
  * Skip PUBLIC-blocked articles and continue to next eligible.
  * Never touches protected posts 43/46 except scheduling when PUBLIC-eligible.
  */
@@ -113,6 +114,21 @@ export function slotQueueKind(
   if (!kind) return "normal";
   // Daily-slot works are written on the day they post; later days stay open until then.
   return slotDay(slot) === input.todayJst ? kind : "wait";
+}
+
+/** How long before the slot today's new-release hour waits for its own article before taking stock. */
+export const NEW_RELEASE_STOCK_FALLBACK_LEAD_MS = 60 * 60 * 1000;
+
+/** Today's new-release slot takes normal stock once it is near and no new-release version waits for it. */
+export function newReleaseSlotTakesStock(input: {
+  slotAt: Date;
+  now: Date;
+  newReleaseWaiting: boolean;
+}): boolean {
+  return (
+    !input.newReleaseWaiting &&
+    input.now.getTime() >= input.slotAt.getTime() - NEW_RELEASE_STOCK_FALLBACK_LEAD_MS
+  );
 }
 
 function slotKey(year: number, month: number, day: number, hour: number): string {
@@ -441,13 +457,23 @@ export async function runPublishSlotScheduler(deps: {
   const cursors = { normal: 0, recommended: 0, newRelease: 0 };
   let normalReserved = 0;
   for (const slot of futureSlotsStillOpen(slots, reservedKeys)) {
-    const kind = slotQueueKind(slot, {
+    let kind = slotQueueKind(slot, {
       recommendedHour: runtime.recommendedSlotHourJst,
       newReleaseHour: runtime.newReleaseSlotHourJst,
       todayJst,
     });
     if (kind === "wait") continue;
-    if (kind === "normal" && normalReserved >= maxPerTick) continue;
+    // No new release today (user, 2026-12-21: 「もし新作がなかった場合はストックを繰上げして欲しい」).
+    // The slot posts every day, so the moved-up stock is outside the future-inventory budget.
+    const stockForNewRelease =
+      kind === "newRelease" &&
+      newReleaseSlotTakesStock({
+        slotAt: slot.at,
+        now,
+        newReleaseWaiting: newReleaseQueue.length > 0,
+      });
+    if (stockForNewRelease) kind = "normal";
+    if (kind === "normal" && !stockForNewRelease && normalReserved >= maxPerTick) continue;
     const slotQueue =
       kind === "recommended" ? recommendedQueue : kind === "newRelease" ? newReleaseQueue : queue;
     const key = slotKey(slot.year, slot.month, slot.day, slot.hour);
@@ -515,7 +541,7 @@ export async function runPublishSlotScheduler(deps: {
         });
         reservedKeys.add(key);
         placed = true;
-        if (kind === "normal") normalReserved += 1;
+        if (kind === "normal" && !stockForNewRelease) normalReserved += 1;
       } else if (result.ok && result.skipped) {
         if (result.reason === "IMAGE_PUBLIC_ELIGIBILITY") {
           publicBlocked.push({
