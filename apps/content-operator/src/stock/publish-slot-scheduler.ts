@@ -424,7 +424,22 @@ export async function runPublishSlotScheduler(deps: {
     futureTargetPosts: runtime.futureTargetPosts,
     scheduleMaxPerTick: runtime.scheduleMaxPerTick,
   });
-  if (!inventoryBudget.allow && recommendedQueue.length === 0 && newReleaseQueue.length === 0) {
+  // A full future inventory must not skip today's new-release slot when it is due to take stock.
+  const newReleaseStockDue = futureSlotsStillOpen(slots, reservedKeys).some(
+    (slot) =>
+      slotQueueKind(slot, {
+        recommendedHour: runtime.recommendedSlotHourJst,
+        newReleaseHour: runtime.newReleaseSlotHourJst,
+        todayJst,
+      }) === "newRelease" &&
+      newReleaseSlotTakesStock({ slotAt: slot.at, now, newReleaseWaiting: newReleaseQueue.length > 0 }),
+  );
+  if (
+    !inventoryBudget.allow &&
+    recommendedQueue.length === 0 &&
+    newReleaseQueue.length === 0 &&
+    !newReleaseStockDue
+  ) {
     return {
       skipped: true,
       skipReason: inventoryBudget.reason ?? "FUTURE_AT_OR_ABOVE_TARGET",

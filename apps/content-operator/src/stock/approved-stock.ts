@@ -135,8 +135,23 @@ export async function listApprovedStock(
   options?: { unusedOnly?: boolean; limit?: number },
 ): Promise<ApprovedStockRow[]> {
   const limit = Math.max(1, Math.min(options?.limit ?? 200, 500));
+  // Used versions stay APPROVED, so they are excluded in the query; filtered after `take`, the oldest
+  // used ones filled the window and new stock was never seen (2026-12-22 new-release article).
   const versions = await prisma.contentVersion.findMany({
-    where: { status: "APPROVED" },
+    where: {
+      status: "APPROVED",
+      ...(options?.unusedOnly
+        ? {
+            publicationTargets: {
+              none: {
+                platform: "WORDPRESS",
+                status: { in: ["PUBLISHED", "DRAFT", "SCHEDULED", "AWAITING_APPROVAL"] },
+                OR: [{ publishedExternalId: { not: null } }, { status: "SCHEDULED" }],
+              },
+            },
+          }
+        : {}),
+    },
     orderBy: { updatedAt: "asc" },
     take: limit,
     select: {
