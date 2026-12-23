@@ -144,7 +144,7 @@ export function renderWorkTitleBlock(title: string, url: string | null): string 
   return `<p class="${BLOG_WORK_TITLE_CLASS}">作品名：<a href="${escapeAttr(url)}" data-otonaselect-cta="1" data-cta="work_title" data-provider="fanza" rel="noopener noreferrer">${text}</a></p>`;
 }
 
-function renderSampleMovie(url: string): string {
+export function renderSampleMovie(url: string): string {
   return [
     `<figure class="${BLOG_SAMPLE_MOVIE_CLASS}" style="${BLOG_FIGURE_STYLE}max-width:560px;">`,
     `<iframe src="${escapeAttr(url)}" title="サンプル動画" width="560" height="360" style="width:100%;height:auto;aspect-ratio:560/360;border:0;" scrolling="no" allowfullscreen loading="lazy"></iframe>`,
