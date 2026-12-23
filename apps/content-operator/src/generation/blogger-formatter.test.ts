@@ -4,10 +4,12 @@ import {
   BLOG_HERO_CLASS,
   BLOG_SAMPLE_CLASS,
   BLOG_SAMPLE_IMG_STYLE,
+  BLOG_SAMPLE_MOVIE_CLASS,
   collectBodyParagraphs,
   formatBloggerHtml,
 } from "./blogger-formatter.js";
 import type { ArticleImage } from "./article-images.js";
+import { sampleMovieUrlFromRaw } from "../providers/fanza/fanza-mapper.js";
 
 const hero: ArticleImage = {
   role: "hero",
@@ -101,5 +103,36 @@ describe("formatBloggerHtml R62 layout", () => {
         { paragraphs: ["", "b"] },
       ]),
     ).toEqual(["a", "b"]);
+  });
+});
+
+describe("FANZA sample movie", () => {
+  const player = "https://www.dmm.co.jp/litevideo/-/part/=/cid=halt00091/size=560_360/affi_id=test-990/";
+
+  it("embeds DMM's player after the work title and before the sample images", () => {
+    const html = formatBloggerHtml({
+      title: "t",
+      sections: [{ paragraphs: ["本文です。"] }],
+      cta: { label: "詳細", url: "https://al.fanza.co.jp/?lurl=x" },
+      workTitle: "作品名",
+      images: [hero, sample(1)],
+      sampleMovieUrl: player,
+    });
+    const movieAt = html.indexOf(BLOG_SAMPLE_MOVIE_CLASS);
+    expect(html).toContain(`<iframe src="${player}"`);
+    expect(movieAt).toBeGreaterThan(html.indexOf("作品名："));
+    expect(movieAt).toBeLessThan(html.indexOf(`class="${BLOG_SAMPLE_CLASS}"`));
+  });
+
+  it("adds no player without a sample movie", () => {
+    const html = formatBloggerHtml({ title: "t", sections: [{ paragraphs: ["本文です。"] }], cta: { label: "詳細", url: null } });
+    expect(html).not.toContain("<iframe");
+  });
+
+  it("takes only DMM litevideo pages that play somewhere", () => {
+    expect(sampleMovieUrlFromRaw({ sampleMovieURL: { size_560_360: player, pc_flag: 1, sp_flag: 1 } })).toBe(player);
+    expect(sampleMovieUrlFromRaw({ sampleMovieURL: { size_560_360: player, pc_flag: 0, sp_flag: 0 } })).toBeNull();
+    expect(sampleMovieUrlFromRaw({ sampleMovieURL: { size_560_360: "https://example.com/x", pc_flag: 1 } })).toBeNull();
+    expect(sampleMovieUrlFromRaw({})).toBeNull();
   });
 });

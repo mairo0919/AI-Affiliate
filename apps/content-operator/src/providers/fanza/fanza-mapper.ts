@@ -191,6 +191,19 @@ function buildMetrics(item: DmmItem, options: MapItemOptions): CollectedMetric[]
   return metrics;
 }
 
+/**
+ * DMM's own sample-movie player URL from a stored ItemList item, or null. Only DMM litevideo pages
+ * are accepted; the URL already carries our affiliate id.
+ */
+export function sampleMovieUrlFromRaw(raw: unknown): string | null {
+  const movie = (raw as DmmItem | null)?.sampleMovieURL;
+  if (!movie || typeof movie !== "object") return null;
+  if (movie.pc_flag !== 1 && movie.sp_flag !== 1) return null;
+  const url = movie.size_560_360 ?? movie.size_476_306 ?? movie.size_644_414 ?? movie.size_720_480;
+  if (typeof url !== "string") return null;
+  return /^https:\/\/www\.dmm\.co\.jp\/litevideo\//.test(url) ? url : null;
+}
+
 export function mapDmmItemToCollected(
   item: DmmItem,
   options: MapItemOptions = {},

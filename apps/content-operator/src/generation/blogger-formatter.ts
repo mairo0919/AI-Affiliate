@@ -11,6 +11,7 @@ export const BLOG_HERO_CLASS = "blog-hero";
 export const BLOG_SAMPLE_CLASS = "blog-sample";
 export const BLOG_CTA_CLASS = "blog-cta";
 export const BLOG_WORK_TITLE_CLASS = "blog-work-title";
+export const BLOG_SAMPLE_MOVIE_CLASS = "blog-sample-movie";
 
 /** Spacing so consecutive figures do not look glued together. */
 export const BLOG_FIGURE_STYLE = "margin:1.25em 0;";
@@ -27,6 +28,8 @@ export function formatBloggerHtml(input: {
   /** Official work title, printed verbatim so the article title does not have to carry it. */
   workTitle?: string | null;
   images?: ArticleImage[];
+  /** DMM's sample-movie player page (iframe), from the FANZA API. */
+  sampleMovieUrl?: string | null;
   /** Legacy structure-pattern hint — R62 product layout ignores placement hints. */
   imageLayout?: StructureImageLayout | null;
   disclosure?: string;
@@ -59,7 +62,12 @@ export function formatBloggerHtml(input: {
   const workTitle = input.workTitle?.trim();
   blocks.push(workTitle ? renderWorkTitleBlock(workTitle, input.cta.url) : renderCtaBlock(input.cta));
 
-  // 5. Sample images (half width); no figcaption unless image has grounded caption SSOT
+  // 5. DMM's own sample-movie player; the movie plays from DMM, nothing is copied
+  if (input.sampleMovieUrl) {
+    blocks.push(renderSampleMovie(input.sampleMovieUrl));
+  }
+
+  // 6. Sample images (half width); no figcaption unless image has grounded caption SSOT
   for (const image of auxiliaries) {
     blocks.push(renderSampleFigure(image));
   }
@@ -134,6 +142,14 @@ export function renderWorkTitleBlock(title: string, url: string | null): string 
   const text = escapeHtml(title);
   if (!url) return `<p class="${BLOG_WORK_TITLE_CLASS}">作品名：${text}</p>`;
   return `<p class="${BLOG_WORK_TITLE_CLASS}">作品名：<a href="${escapeAttr(url)}" data-otonaselect-cta="1" data-cta="work_title" data-provider="fanza" rel="noopener noreferrer">${text}</a></p>`;
+}
+
+function renderSampleMovie(url: string): string {
+  return [
+    `<figure class="${BLOG_SAMPLE_MOVIE_CLASS}" style="${BLOG_FIGURE_STYLE}max-width:560px;">`,
+    `<iframe src="${escapeAttr(url)}" title="サンプル動画" width="560" height="360" style="width:100%;height:auto;aspect-ratio:560/360;border:0;" scrolling="no" allowfullscreen loading="lazy"></iframe>`,
+    "</figure>",
+  ].join("");
 }
 
 function renderHeroFigure(image: ArticleImage): string {

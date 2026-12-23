@@ -58,6 +58,15 @@ export interface DmmItem {
     sample_s?: { image?: string | string[] };
     sample_l?: { image?: string | string[] };
   };
+  /** DMM's sample-movie player pages (iframe), one per size; flags say where it plays. */
+  sampleMovieURL?: {
+    size_476_306?: string;
+    size_560_360?: string;
+    size_644_414?: string;
+    size_720_480?: string;
+    pc_flag?: number;
+    sp_flag?: number;
+  };
   prices?: DmmPrices;
   date?: string;
   iteminfo?: DmmItemInfo;

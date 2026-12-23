@@ -47,6 +47,7 @@ import { preserveSeoSearchIntentFields } from "../article-pattern/seo-search-int
 import { resolveWordPressPostDates } from "./wordpress-datetime.js";
 import type { ArticleImage } from "../generation/article-images.js";
 import { parseArticleImages, selectArticleImages } from "../generation/article-images.js";
+import { sampleMovieUrlFromRaw } from "../providers/fanza/fanza-mapper.js";
 import { formatBloggerHtml } from "../generation/blogger-formatter.js";
 import {
   resolveArticleImagesByExternalIds,
@@ -352,6 +353,7 @@ export function buildWordPressHtmlFromVersion(input: {
   structuredContent: unknown;
   ctaUrl: string;
   workTitle?: string | null;
+  sampleMovieUrl?: string | null;
 }): {
   title: string;
   lead: string;
@@ -387,6 +389,7 @@ export function buildWordPressHtmlFromVersion(input: {
     },
     workTitle: input.workTitle,
     images,
+    sampleMovieUrl: input.sampleMovieUrl,
   });
   const excerpt = bodyParas.find((p) => p.trim().length >= 28) ?? article.summary ?? input.summary ?? bodyParas[0] ?? "";
   return { title, lead: legacyLead, excerpt, html, article };
@@ -820,6 +823,7 @@ export async function publishContentVersionToWordPress(
       structuredContent: structuredForHtml,
       ctaUrl: ctaCheck.url ?? productUrl ?? "",
       workTitle: evidencePack.officialTitle,
+      sampleMovieUrl: evidencePack.sampleMovieUrl,
     });
   } catch (e) {
     return {
@@ -1423,9 +1427,10 @@ async function loadEvidencePackForProduct(
   labels: EvidenceTaxonomyLabel[];
   officialTitle: string | null;
   officialDescription: string | null;
+  sampleMovieUrl: string | null;
 }> {
   if (!productCanonicalId?.trim()) {
-    return { labels: [], officialTitle: null, officialDescription: null };
+    return { labels: [], officialTitle: null, officialDescription: null, sampleMovieUrl: null };
   }
   const cid = productCanonicalId.trim().toLowerCase();
   let labels: EvidenceTaxonomyLabel[] = [];
@@ -1435,6 +1440,7 @@ async function loadEvidencePackForProduct(
         findFirst: (args: Record<string, unknown>) => Promise<{
           title?: string | null;
           description?: string | null;
+          rawData?: unknown;
           tags?: Array<{ researchTag: { type: string; name: string } }>;
         } | null>;
       };
@@ -1442,6 +1448,7 @@ async function loadEvidencePackForProduct(
   ).researchItem;
   let officialTitle: string | null = null;
   let officialDescription: string | null = null;
+  let sampleMovieUrl: string | null = null;
   if (researchItem?.findFirst) {
     try {
       const item = await researchItem.findFirst({
@@ -1468,6 +1475,7 @@ async function loadEvidencePackForProduct(
       if (typeof item?.description === "string" && item.description.trim()) {
         officialDescription = item.description.trim();
       }
+      sampleMovieUrl = sampleMovieUrlFromRaw(item?.rawData);
     } catch {
       /* ignore */
     }
@@ -1533,7 +1541,7 @@ async function loadEvidencePackForProduct(
     /* ignore */
   }
 
-  return { labels, officialTitle, officialDescription };
+  return { labels, officialTitle, officialDescription, sampleMovieUrl };
 }
 
 async function resolveSeoTermIds(
