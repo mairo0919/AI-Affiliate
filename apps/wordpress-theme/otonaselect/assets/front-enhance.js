@@ -91,25 +91,87 @@
     }
   }
 
+  // 2026-12-25: the user had to close the zoomed image to see the next one; it now steps through
+  // the post's sample images with buttons, arrow keys, or a swipe.
   function wireSampleLightbox() {
     document.addEventListener("click", function (ev) {
       var img = ev.target.closest && ev.target.closest(".blog-sample img");
       if (!img) return;
+      var root = img.closest(".wp-block-post-content") || document;
+      var imgs = Array.prototype.slice.call(root.querySelectorAll(".blog-sample img"));
+      var index = Math.max(0, imgs.indexOf(img));
       var box = document.createElement("div");
       box.className = "otonaselect-lightbox";
       var big = document.createElement("img");
-      big.src = img.currentSrc || img.src;
-      big.alt = img.alt;
+      var count = document.createElement("div");
+      count.className = "otonaselect-lightbox-count";
       box.appendChild(big);
+      box.appendChild(count);
+      function show(i) {
+        index = (i + imgs.length) % imgs.length;
+        big.src = imgs[index].currentSrc || imgs[index].src;
+        big.alt = imgs[index].alt;
+        count.textContent = index + 1 + " / " + imgs.length;
+      }
+      function button(cls, label, text, step) {
+        var el = document.createElement("button");
+        el.type = "button";
+        el.className = "otonaselect-lightbox-nav " + cls;
+        el.setAttribute("aria-label", label);
+        el.textContent = text;
+        el.addEventListener("click", function (e) {
+          e.stopPropagation();
+          show(index + step);
+        });
+        box.appendChild(el);
+      }
+      if (imgs.length > 1) {
+        button("is-prev", "前の画像", "‹", -1);
+        button("is-next", "次の画像", "›", 1);
+      } else {
+        count.hidden = true;
+      }
       function close() {
         box.remove();
         document.removeEventListener("keydown", onKey);
       }
       function onKey(e) {
         if (e.key === "Escape") close();
+        else if (e.key === "ArrowLeft") show(index - 1);
+        else if (e.key === "ArrowRight") show(index + 1);
       }
-      box.addEventListener("click", close);
+      var startX = null;
+      var swiped = false;
+      box.addEventListener("touchstart", function (e) {
+        startX = e.touches[0].clientX;
+        swiped = false;
+      }, { passive: true });
+      box.addEventListener("touchend", function (e) {
+        if (startX === null || imgs.length < 2) return;
+        var dx = e.changedTouches[0].clientX - startX;
+        startX = null;
+        if (Math.abs(dx) < 40) return;
+        swiped = true;
+        show(index + (dx < 0 ? 1 : -1));
+      });
+      big.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (swiped) {
+          swiped = false;
+          return;
+        }
+        if (imgs.length > 1) show(index + 1);
+        else close();
+      });
+      box.addEventListener("click", function () {
+        if (swiped) {
+          swiped = false;
+          return;
+        }
+        close();
+      });
       document.addEventListener("keydown", onKey);
+      show(index);
       document.body.appendChild(box);
     });
   }

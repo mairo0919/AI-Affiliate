@@ -6,7 +6,7 @@ Description: オトナセレクト専用の軽量ブロックテーマ。note風
 Requires at least: 6.7
 Tested up to: 6.8
 Requires PHP: 8.0
-Version: 1.6.24
+Version: 1.6.25
 License: GNU General Public License v2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Text Domain: otonaselect
@@ -700,6 +700,38 @@ body.single-post .otonaselect-single-title {
 	max-width: 100%;
 	max-height: 100%;
 	object-fit: contain;
+}
+
+.otonaselect-lightbox-nav {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 3rem;
+	height: 3rem;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.18);
+	color: #fff;
+	font-size: 2rem;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.otonaselect-lightbox-nav.is-prev {
+	left: 0.75rem;
+}
+
+.otonaselect-lightbox-nav.is-next {
+	right: 0.75rem;
+}
+
+.otonaselect-lightbox-count {
+	position: absolute;
+	bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+	left: 50%;
+	transform: translateX(-50%);
+	color: #fff;
+	font-size: 0.875rem;
 }
 
 /* CTA button — only Factory .blog-cta links */
