@@ -8,7 +8,10 @@ import { buildFanzaCanonicalProductUrl } from "../adapters/affiliate/fanza-affil
 
 export const NORMAL_LINK_MIGRATION_MARKER = "normal-link-migration";
 export const NORMAL_X_CTA_LABEL = "作品ページはこちら";
-export const WP_ARTICLE_X_CTA_LABEL = "詳しいレビューはこちら";
+// 2026-12-25: the articles introduce works the writer has not watched, so the user renamed them from review to introduction.
+export const WP_ARTICLE_X_CTA_LABEL = "詳しい紹介はこちら";
+/** Replies reserved before the rename still carry this label. */
+const PREVIOUS_WP_ARTICLE_X_CTA_LABEL = "詳しいレビューはこちら";
 /** The WP article carries affiliate links, so the reply that points to it is labelled PR. */
 export const WP_ARTICLE_X_CTA_DISCLOSURE = "PR";
 const WP_PUBLIC_HOST = "otonaselect.net";
@@ -169,7 +172,11 @@ export function isWordPressArticleCtaBody(body: string): boolean {
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  if (lines.length !== 3 || lines[0] !== WP_ARTICLE_X_CTA_DISCLOSURE || lines[1] !== WP_ARTICLE_X_CTA_LABEL) {
+  if (
+    lines.length !== 3 ||
+    lines[0] !== WP_ARTICLE_X_CTA_DISCLOSURE ||
+    (lines[1] !== WP_ARTICLE_X_CTA_LABEL && lines[1] !== PREVIOUS_WP_ARTICLE_X_CTA_LABEL)
+  ) {
     return false;
   }
   const checked = assertWordPressArticleXDestination(lines[2]);

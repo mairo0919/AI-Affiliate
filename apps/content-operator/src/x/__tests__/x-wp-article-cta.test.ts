@@ -38,7 +38,7 @@ describe("X reply links to the published WordPress article (2026-12-07)", () => 
     expect(posts).toHaveLength(2);
     expect(posts[0]).toMatchObject({ role: "ROOT", body: "本文です", linkKind: "none" });
     expect(posts[1]).toMatchObject({ role: "CTA", replyToSequence: 1, linkKind: "wp" });
-    expect(posts[1]!.body).toBe(`PR\n詳しいレビューはこちら\n${ARTICLE}`);
+    expect(posts[1]!.body).toBe(`PR\n詳しい紹介はこちら\n${ARTICLE}`);
     expect(isWordPressArticleCtaBody(posts[1]!.body)).toBe(true);
     expect(composeXThreadPublication({ strategy: "WP_ARTICLE", parentBody: "本文", wpUrl: null, fanzaUrl: null })).toEqual([]);
   });
@@ -46,7 +46,8 @@ describe("X reply links to the published WordPress article (2026-12-07)", () => 
   it("recognizes only the exact article reply and leaves its text and disclosure as they are", () => {
     const body = composeWordPressArticleCtaBody(ARTICLE);
     expect(isWordPressArticleCtaBody(`${body}\nhttps://al.dmm.co.jp/?af_id=example`)).toBe(false);
-    expect(isWordPressArticleCtaBody(`詳しいレビューはこちら\n${ARTICLE}`)).toBe(false);
+    expect(isWordPressArticleCtaBody(`詳しい紹介はこちら\n${ARTICLE}`)).toBe(false);
+    expect(isWordPressArticleCtaBody(`PR\n詳しいレビューはこちら\n${ARTICLE}`)).toBe(true);
     expect(isNormalOfficialCtaBody(body)).toBe(false);
     expect(blockedDestinationDetail(body)).toBeNull();
     expect(outgoingXPostText({ body, role: "CTA", disclosure: "PR" })).toBe(body);

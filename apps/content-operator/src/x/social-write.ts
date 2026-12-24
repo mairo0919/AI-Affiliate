@@ -14,9 +14,9 @@ export const X_SOCIAL_LLM_TEMPERATURE = 0.2;
 export const X_SOCIAL_WRITER_PROMPT_VERSION = "v3";
 
 export const X_SOCIAL_WRITER_SYSTEM = [
-  // 2026-12-08: X now introduces the work's WordPress review, linked in the reply ("PR 詳しいレビューはこちら").
+  // 2026-12-08: X now introduces the work's WordPress article, linked in the reply ("PR 詳しい紹介はこちら").
   // The user chose a post that cuts one scene from the story, like a trailer, over a personal one-line reaction.
-  "オトナセレクトのレビュー記事をXで紹介する投稿を1つ書く。記事へのリンクは、この投稿への返信に付く。",
+  "オトナセレクトの作品紹介記事を予告するX投稿を1つ書く。記事へのリンクは、この投稿への返信に付く。",
   "投稿は記事の予告にする。記事の本文から場面を一つ選び、誰が、どこで、何をされて（して）いて、どんな気持ちでいるかを、物語の地の文で短く切り取る。",
   "何が起きている場面かが一読で分かるように、記事にある場所、相手、行為を具体的に書く。雰囲気や心の揺れだけの文にしない。",
   // 2026-12-08: a compilation's article lists many works; one story cut from it read as a photo caption.
@@ -265,7 +265,7 @@ export function buildXSocialWriterPrompts(
   return {
     systemInstruction: X_SOCIAL_WRITER_SYSTEM,
     userPrompt: [
-      "レビュー記事の予告になるX投稿を1つ。公式説明の要約にしない。",
+      "作品紹介記事の予告になるX投稿を1つ。公式説明の要約にしない。",
       "URLもハッシュタグも営業CTAも書かない。記事のリンクは返信に付く。",
       "書き出しを毎回同じにしない。",
       `日本語で${X_SOCIAL_BODY_MAX_WEIGHTED / 2}字以内（Xの文字数制限）。改行や「！」「？」は自然なら使ってよい。`,
@@ -276,7 +276,7 @@ export function buildXSocialWriterPrompts(
       plan.writerAdvice?.length
         ? `BRAIN_ADVICE（過去の不合格と手直しから。言い回しは真似しない）:\n- ${plan.writerAdvice.join("\n- ")}`
         : "",
-      "SOURCE（作品について書いてよいのはここにあることだけ。ARTICLE は紹介するレビュー記事の本文。場面は ARTICLE から選ぶ。主役は ARTICLE_TITLE に出てくる出演者）:",
+      "SOURCE（作品について書いてよいのはここにあることだけ。ARTICLE は予告する作品紹介記事の本文。場面は ARTICLE から選ぶ。主役は ARTICLE_TITLE に出てくる出演者）:",
       JSON.stringify(writerSource, null, 2),
     ]
       .filter(Boolean)
