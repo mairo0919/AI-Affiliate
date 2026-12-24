@@ -41,7 +41,7 @@ const CONTRASTIVE_REGEN_HINT =
   "Preserve concessive/contrastive relation (e.g. 言えど, ではあるものの, にもかかわらず) — do not replace with neutral copula (である) that removes the planned contrast.";
 
 const EVAL_REGEN_HINT =
-  "For PLAN_UNSUPPORTED_EVAL: REPAIR or REMOVE that sentence. Do not replace UNSUPPORTED_EVALUATION, RECOMMENDATION, VIEWING_EXPERIENCE, or EDITORIAL_EMBELLISHMENT with another word of the same class (印象的, 特徴的, 情熱的, 魅力, おすすめ, 楽しめる, 味わえる, 体験できる, 余すことなく). Use allowedSupportingFacts only, written as what the people do. Maker wording, if kept, is attributed once (公式では…と紹介されている).";
+  "For PLAN_UNSUPPORTED_EVAL: REPAIR or REMOVE that sentence. Do not replace UNSUPPORTED_EVALUATION, RECOMMENDATION, VIEWING_EXPERIENCE, or EDITORIAL_EMBELLISHMENT with another word of the same class (印象的, 特徴的, 情熱的, 魅力, おすすめ, 楽しめる, 味わえる, 体験できる, 余すことなく). Use allowedSupportingFacts only, written as what the people do. Leave maker wording out; do not attribute it with 公式では.";
 
 const OMISSION_REGEN_HINT =
   "For PLAN_FACT_OMISSION: work the missing requiredFacts in, in your own words, where they fit; do not paste them. Keep every item whose mustKeep is true. Do not change the agent, relation, or numbers, and do not add an evaluation.";
@@ -159,7 +159,7 @@ export function buildStructuredPlanRegenViolations(
         reason:
           finding.code === "PLAN_THEME_OVERREACH"
             ? "Short theme fact expanded beyond membership/attested surface — remove the invented psychology/role/plot meaning."
-            : "Write allowedSupportingFacts as what the people do. Do not replace unsupportedMeaning with another word of the same violationType. Do not add a fact. Maker wording stays only as 公式では…と紹介されている.",
+            : "Write allowedSupportingFacts as what the people do. Do not replace unsupportedMeaning with another word of the same violationType. Do not add a fact. Leave maker wording out; do not attribute it with 公式では.",
         unsupportedSentence: unsupportedSentence ?? undefined,
         violationType: claims[0]?.class ?? "UNSUPPORTED_EVALUATION",
         offendingSentence: unsupportedSentence ?? undefined,

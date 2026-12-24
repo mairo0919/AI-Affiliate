@@ -290,7 +290,7 @@ export function buildOptionBBloggerGeneratorPrompt(input: {
           correcting
             ? "On correction, do not write a new article. Copy KEEP. Rewrite REPAIR from replaceWithFacts as what the people do. Delete REMOVE. Do not drop mustKeep facts. Other requiredFacts may be worked in, in your own words, where they fit; do not paste them. Do not add a fact that is not in ARTICLE_PLAN."
             : [
-                "articleRole on each execution target is WHO / WORK / PREMISE / FEATURE / FORMAT / VOLUME / SERIES / GENRE / SOURCE_ATTRIBUTED. Turn PREMISE and FEATURE into what the people do. SOURCE_ATTRIBUTED wording stays attributed (公式では…と紹介されている) and is not your verdict.",
+                "articleRole on each execution target is WHO / WORK / PREMISE / FEATURE / FORMAT / VOLUME / SERIES / GENRE / SOURCE_ATTRIBUTED. Turn PREMISE and FEATURE into what the people do. SOURCE_ATTRIBUTED wording is maker copy: leave it out and write what the people do; do not attribute it with 公式では.",
                 "SEMANTIC_PRESERVE body: keep each planned fact's meaning in your own sentences. No new concrete facts. No evaluation, recommendation, or claim that you watched or experienced the work. Combine related facts into coherent paragraphs.",
                 "Write continuous prose about what the people do. Weave short tags into what the work specifically contains — do not explain internal labels, and do not turn tags into a scene you were not given.",
                 "Build the body on ARTICLE_PLAN.body facts. Do not close with おすすめ / 楽しめる / 味わえる / 見逃せません / 体験できる. Forbidden unless planned and attributed: external reputation/market claims (～で知られている / 売上No.1 / 大人気 / ファンから高評価).",

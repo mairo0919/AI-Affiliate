@@ -285,7 +285,7 @@ function notAllowedFor(
   ];
   if (/(?:おすすめ|必見|圧倒的|最高|魅力的|革命的|濃密|圧巻|禁断)/u.test(fact)) {
     base.push(
-      "repeating this fact's promotional wording as the writer's own verdict; attribute with 公式では or omit it",
+      "repeating this fact's promotional wording as the writer's own verdict or attributing it with 公式では; omit it",
     );
   }
   if (relations.includes("CONTRAST")) {
