@@ -179,6 +179,8 @@ add_action('wp_head', static function (): void {
 		'@id' => $origin . '/#website',
 		'url' => $origin . '/',
 		'name' => $site_name,
+		// 2026-12-27: another FANZA guide uses the same name (otona-select.jp); the domain spelling helps Google tell us apart.
+		'alternateName' => ['otonaselect.net', 'otonaselect'],
 		'inLanguage' => 'ja-JP',
 		'publisher' => ['@id' => $origin . '/#organization'],
 		'potentialAction' => [

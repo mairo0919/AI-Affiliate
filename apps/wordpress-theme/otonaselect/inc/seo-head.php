@@ -208,9 +208,10 @@ add_filter('document_title_parts', static function (array $parts): array {
 	}
 	$site = get_bloginfo('name') ?: 'オトナセレクト';
 	$parts['site'] = $site;
-	// Front page: avoid "オトナセレクト – オトナセレクト".
+	// Front page: avoid "オトナセレクト – オトナセレクト". The name alone ranked below a same-name site
+	// (otona-select.jp) for 「オトナセレクト」 (2026-12-27), so the title also says what the site is.
 	if (is_front_page() || is_home()) {
-		$parts['title'] = $site;
+		$parts['title'] = $site . '｜FANZA作品の見どころと出演女優を毎日紹介';
 		unset($parts['site']);
 	}
 	return $parts;
@@ -320,6 +321,9 @@ add_action('wp_head', static function (): void {
 	} elseif ((is_category() || is_tag() || is_tax()) && get_queried_object() instanceof WP_Term) {
 		$title = esc_attr(wp_get_document_title());
 		$desc = esc_attr(otonaselect_term_archive_description(get_queried_object()));
+	} elseif (is_front_page() || is_home()) {
+		$title = esc_attr(wp_get_document_title());
+		$desc = esc_attr('オトナセレクト（otonaselect.net）は、FANZAの新作・人気作の見どころと出演女優を毎日紹介するサイトです。');
 	} else {
 		$title = esc_attr(wp_get_document_title());
 		$desc = esc_attr(get_bloginfo('description') ?: '作品や出演者の情報を読みやすい記事としてまとめるメディアです。');

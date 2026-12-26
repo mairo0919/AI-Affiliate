@@ -11,13 +11,21 @@ function read(rel: string): string {
 }
 
 describe("otonaselect SEO foundation contracts", () => {
-  it("ships theme 1.6.24 with rewrite flush version gate", () => {
-    expect(read("style.css")).toMatch(/Version:\s*1\.6\.24/);
+  it("ships theme 1.6.26 with rewrite flush version gate", () => {
+    expect(read("style.css")).toMatch(/Version:\s*1\.6\.26/);
     const tax = read("inc/taxonomies.php");
     expect(tax).toContain("otonaselect-tax-rewrite-1.6.7");
     expect(tax).toContain("flush_rewrite_rules");
     expect(read("inc/site-pages.php")).toContain("/flush-rewrites");
     expect(read("inc/site-pages.php")).toContain("otonaselect-tax-rewrite-1.6.7");
+  });
+
+  it("names the site and what it is on the home page, apart from a same-name site", () => {
+    const head = read("inc/seo-head.php");
+    expect(head).toContain("$site . '｜FANZA作品の見どころと出演女優を毎日紹介'");
+    expect(head).toContain("オトナセレクト（otonaselect.net）は");
+    expect(read("inc/json-ld.php")).toContain("'alternateName' => ['otonaselect.net', 'otonaselect']");
+    expect(read("templates/front-page.html")).toContain(">オトナセレクトは、FANZAの作品や出演者の情報を");
   });
 
   it("marks affiliate links in post content as sponsored nofollow", () => {
