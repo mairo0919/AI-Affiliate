@@ -48,6 +48,7 @@ import {
 import { confirmFanzaAffiliateImageTerms } from "./confirm-fanza-image-terms.js";
 import { evaluateStockArticleQualityGate } from "./stock-quality-gate.js";
 import { demandPriorityReason, publicationPriorityClass } from "../daily-ops/demand-signal.js";
+import { dmmWorkImagesNotReady } from "../providers/fanza/dmm-image-placeholder.js";
 
 export { evaluateStockArticleQualityGate } from "./stock-quality-gate.js";
 
@@ -579,6 +580,8 @@ export async function runStockGenerationBatch(deps: {
       if (key && usedThisBatch.has(key)) continue;
       const doc = await deps.lifecycle.findLatestSourceDocumentByUrlContains(c.canonicalId);
       if (!doc || !isUsableOfficialPageEvidence(readPageEvidenceFromDocMetadata(doc.metadata))) continue;
+      // Pre-orders often have only DMM's "NOW PRINTING" images; they wait until the real ones are up.
+      if (await dmmWorkImagesNotReady(c.canonicalId)) continue;
       pick = c;
       break;
     }

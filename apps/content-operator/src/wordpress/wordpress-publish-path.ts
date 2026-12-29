@@ -48,6 +48,7 @@ import { resolveWordPressPostDates } from "./wordpress-datetime.js";
 import type { ArticleImage } from "../generation/article-images.js";
 import { parseArticleImages, selectArticleImages } from "../generation/article-images.js";
 import { sampleMovieUrlFromRaw } from "../providers/fanza/fanza-mapper.js";
+import { dropDmmPlaceholderImages } from "../providers/fanza/dmm-image-placeholder.js";
 import { formatBloggerHtml } from "../generation/blogger-formatter.js";
 import {
   resolveArticleImagesByExternalIds,
@@ -712,8 +713,28 @@ export async function publishContentVersionToWordPress(
       persistResolved: mode === "draft",
     });
 
+  // DMM's "NOW PRINTING" stand-ins never go on the site; a post whose images are all stand-ins
+  // waits in stock until DMM puts the real ones up.
+  let publicImages = imagesForEval;
+  if (imageMode === "publish" && imagesForEval.length > 0) {
+    const ready = await dropDmmPlaceholderImages(imagesForEval);
+    if (ready.images.length === 0) {
+      return {
+        ok: true,
+        published: false,
+        skipped: true,
+        reason: "IMAGE_NOT_READY",
+        contentVersionId: version.id,
+        contentId: version.contentId,
+        gateFailures: ["DMM_NOW_PRINTING"],
+        duplicate: false,
+      };
+    }
+    publicImages = ready.images;
+  }
+
   const imageEval = evaluateImagesForWordPressPublication({
-    images: imagesForEval,
+    images: publicImages,
     mode: imageMode,
   });
   if (!imageEval.pass) {
