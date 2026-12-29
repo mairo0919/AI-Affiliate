@@ -67,4 +67,42 @@ describe("manual announcements", () => {
     });
     expect(prisma.value[0]).toMatchObject({ status: "FAILED", attempts: 3 });
   });
+  it("waits for the article, then posts the images by URL and the link reply", async () => {
+    const entry: ManualAnnouncement = {
+      id: "r", postAt: "2026-12-31T03:00:00Z", text: "root", status: "PENDING",
+      imageUrls: ["https://pics/a.jpg", "https://pics/b.jpg", "https://pics/c.jpg"],
+      reply: "PR\n詳しい紹介はこちら\nhttps://otonaselect.net/x/", waitForUrl: "https://otonaselect.net/x/",
+    };
+    const prisma = fakePrisma([entry]);
+    let n = 0;
+    const poster = {
+      uploadMedia: vi.fn(async () => ({ mediaId: `m${++n}` })),
+      createPost: vi.fn(async (req: { replyToPostId?: string }) => ({ postId: req.replyToPostId ? "p2" : "p1" })),
+    };
+    const run = (live: boolean) =>
+      runDueManualAnnouncement({
+        prisma: prisma as never, config: {} as never, logger, now: new Date("2026-12-31T03:01:00Z"), poster,
+        pageCheck: async () => live,
+      });
+    await run(false);
+    expect(poster.createPost).not.toHaveBeenCalled();
+    expect(prisma.value[0]!.status).toBe("PENDING");
+    await run(true);
+    expect(poster.createPost.mock.calls[0]![0]).toMatchObject({ text: "root", mediaIds: ["m1", "m2", "m3"] });
+    expect(poster.createPost.mock.calls[1]![0]).toMatchObject({ replyToPostId: "p1" });
+    expect(prisma.value[0]).toMatchObject({ status: "POSTED", postId: "p1", replyStatus: "POSTED", replyPostId: "p2" });
+  });
+
+  it("retries only the reply when it failed after the root went up", async () => {
+    const prisma = fakePrisma([
+      { id: "r", postAt: "2026-12-31T03:00:00Z", text: "root", status: "POSTED", postId: "p1", reply: "PR", replyStatus: "PENDING", replyAttempts: 1 },
+    ]);
+    const poster = { uploadMedia: vi.fn(), createPost: vi.fn(async () => ({ postId: "p2" })) };
+    await runDueManualAnnouncement({
+      prisma: prisma as never, config: {} as never, logger, now: new Date("2026-12-31T03:05:00Z"), poster: poster as never,
+    });
+    expect(poster.createPost).toHaveBeenCalledTimes(1);
+    expect(poster.createPost.mock.calls[0]![0]).toMatchObject({ text: "PR", replyToPostId: "p1" });
+    expect(prisma.value[0]).toMatchObject({ replyStatus: "POSTED", replyAttempts: 2 });
+  });
 });
