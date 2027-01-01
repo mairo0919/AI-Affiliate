@@ -17,6 +17,10 @@ if (!defined('ABSPATH')) {
 
 /** FANZA content id from post meta, else from the work-title link (older posts have no meta). */
 function otonaselect_post_cid(int $post_id): string {
+	// A 特集 post introduces several works; the first link is not "its" work (no code in the title, no work box).
+	if (has_category('tokushu', $post_id)) {
+		return '';
+	}
 	$cid = trim((string) get_post_meta($post_id, OTONASELECT_META_PRODUCT_CID, true));
 	if ($cid === '') {
 		$content = (string) get_post_field('post_content', $post_id);
