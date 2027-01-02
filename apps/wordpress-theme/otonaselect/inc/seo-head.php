@@ -167,10 +167,36 @@ function otonaselect_truncate_meta(string $text, int $max = 120): string {
  * Search wording for a term archive. Queries arrive as 「女優名 作品」 or a tag word, not as the bare name.
  */
 function otonaselect_term_archive_label(WP_Term $term): string {
-	return $term->taxonomy === OTONASELECT_TAX_PERFORMER ? $term->name . 'の出演作品一覧' : $term->name . 'の作品一覧';
+	if ($term->taxonomy === OTONASELECT_TAX_PERFORMER) {
+		return otonaselect_performer_has_guide($term)
+			? $term->name . 'のおすすめAV作品' . (int) $term->count . '本'
+			: $term->name . 'の出演作品一覧';
+	}
+	return $term->name . 'の作品一覧';
 }
 
+/**
+ * A performer page with a written introduction (term description) is a guide to that actress,
+ * searched as 「女優名 おすすめ」 (user, 2027-01-02). Without one it stays a plain list.
+ */
+function otonaselect_performer_has_guide(WP_Term $term): bool {
+	return $term->taxonomy === OTONASELECT_TAX_PERFORMER
+		&& (int) $term->count >= OTONASELECT_MIN_INDEXED_TERM_POSTS
+		&& trim(wp_strip_all_tags($term->description)) !== '';
+}
+
+add_filter('get_the_archive_title', static function (string $title): string {
+	$term = get_queried_object();
+	if (is_tax(OTONASELECT_TAX_PERFORMER) && $term instanceof WP_Term && otonaselect_performer_has_guide($term)) {
+		return esc_html($term->name . 'のおすすめ作品');
+	}
+	return $title;
+});
+
 function otonaselect_term_archive_description(WP_Term $term): string {
+	if (otonaselect_performer_has_guide($term)) {
+		return otonaselect_truncate_meta(trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags($term->description)) ?? ''), 120);
+	}
 	$latest = get_posts([
 		'post_type' => 'post',
 		'post_status' => 'publish',
